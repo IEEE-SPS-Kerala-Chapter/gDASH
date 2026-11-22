@@ -3,10 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Users, UserCog, Download, LogOut, ScrollText, ScanLine, ListChecks, ClipboardCheck, Megaphone, CircleUser, Gavel } from "lucide-react";
+import { Activity, Users, UserCog, Download, LogOut, ScrollText, Megaphone, CircleUser, Gavel } from "lucide-react";
 import { BrandLogo, GridBackground, LogoHeaderBar, Spinner } from "@/components/admin/ui";
 import { signOut } from "@/app/actions/auth";
 import { roleLabel, isAdminLevelRole } from "@/lib/roles";
+import { canOpenOps } from "@/lib/ops-tabs";
 import { cn } from "@/lib/utils";
 
 /**
@@ -75,22 +76,11 @@ export function DashboardShell({
               <Users className="h-[17px] w-[17px]" />
               <span>Teams</span>
             </Link>
-            {(role === "volunteer" || isAdminLevelRole(role)) && (
-              <Link href="/dashboard/scan" className={navItemClass(pathname === "/dashboard/scan")}>
-                <ScanLine className="h-[17px] w-[17px]" />
-                <span>Scan</span>
-              </Link>
-            )}
-            {(role === "volunteer" || isAdminLevelRole(role)) && (
-              <Link href="/dashboard/attendance" className={navItemClass(pathname === "/dashboard/attendance")}>
-                <ClipboardCheck className="h-[17px] w-[17px]" />
-                <span>Attendance</span>
-              </Link>
-            )}
-            {isAdminLevelRole(role) && (
-              <Link href="/dashboard/check-in" className={navItemClass(pathname === "/dashboard/check-in")}>
-                <ListChecks className="h-[17px] w-[17px]" />
-                <span>Check-in setup</span>
+            {/* Every ground-ops feature lives in Operations, behind its own top tab bar. */}
+            {canOpenOps(role) && (
+              <Link href="/dashboard/ops" className={navItemClass(pathname.startsWith("/dashboard/ops"))}>
+                <Activity className="h-[17px] w-[17px]" />
+                <span>Operations</span>
               </Link>
             )}
             {role === "super_admin" && (
@@ -172,13 +162,11 @@ export function DashboardShell({
             {signingOut ? "Signing out…" : "Sign out"}
           </button>
         </header>
-        {/* Mobile/tablet navigation — volunteers scan on phones, so Scan must be reachable here. */}
+        {/* Mobile/tablet navigation — volunteers work from phones, so Operations must be reachable here. */}
         <nav className="flex gap-1.5 overflow-x-auto border-b border-ignite-edge/[0.08] bg-ignite-surface px-4 py-2 lg:hidden">
           {[
             { href: "/dashboard", label: "Teams", show: true, active: pathname === "/dashboard" || pathname.startsWith("/dashboard/teams") },
-            { href: "/dashboard/scan", label: "Scan", show: role === "volunteer" || isAdminLevelRole(role), active: pathname === "/dashboard/scan" },
-            { href: "/dashboard/attendance", label: "Attendance", show: role === "volunteer" || isAdminLevelRole(role), active: pathname === "/dashboard/attendance" },
-            { href: "/dashboard/check-in", label: "Check-in setup", show: isAdminLevelRole(role), active: pathname === "/dashboard/check-in" },
+            { href: "/dashboard/ops", label: "Operations", show: canOpenOps(role), active: pathname.startsWith("/dashboard/ops") },
             { href: "/dashboard/staff", label: "Staff", show: role === "super_admin", active: pathname === "/dashboard/staff" },
             { href: "/dashboard/judging", label: "Judging", show: isAdminLevelRole(role), active: pathname === "/dashboard/judging" },
             { href: "/dashboard/ambassadors", label: "Ambassadors", show: isAdminLevelRole(role), active: pathname === "/dashboard/ambassadors" },
