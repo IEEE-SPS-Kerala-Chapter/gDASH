@@ -38,6 +38,10 @@ export async function middleware(request: NextRequest) {
     if (pathname === "/login" && isGet) {
       return redirectTo(request, "/");
     }
+    // The installable-app files for staff alerts (app/manifest.ts, public/sw.js).
+    if (pathname === "/sw.js" || pathname === "/manifest.webmanifest") {
+      return NextResponse.next();
+    }
     if (!isStaffPath(pathname)) {
       const res = NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.url), { status: 404 });
       res.headers.set("X-Robots-Tag", "noindex, nofollow");

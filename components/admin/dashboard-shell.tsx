@@ -8,6 +8,7 @@ import { BrandLogo, GridBackground, LogoHeaderBar, Spinner } from "@/components/
 import { signOut } from "@/app/actions/auth";
 import { roleLabel, isAdminLevelRole } from "@/lib/roles";
 import { canOpenOps } from "@/lib/ops-tabs";
+import { AlertListener } from "@/components/ops/alert-listener";
 import { cn } from "@/lib/utils";
 
 /**
@@ -59,6 +60,7 @@ export function DashboardShell({
 
   return (
     <div className="relative flex min-h-screen bg-ignite-bg font-ui text-ignite-ink-soft">
+      {canOpenOps(role) && <AlertListener />}
       <GridBackground faded />
 
       {/* Sidebar — desktop only; mobile gets a compact top bar instead. */}

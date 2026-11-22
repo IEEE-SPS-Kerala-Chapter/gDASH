@@ -32,6 +32,7 @@ export const OPS_TABS: OpsTab[] = [
   { key: "attendance", href: "/dashboard/ops/attendance", label: "Attendance", show: (c) => SCANNER_ROLES.includes(c.role) },
   { key: "check-in-setup", href: "/dashboard/ops/check-in-setup", label: "Check-in setup", show: (c) => isAdminLevelRole(c.role) },
   { key: "committees", href: "/dashboard/ops/committees", label: "Committees & shifts", show: (c) => isAdminLevelRole(c.role) },
+  { key: "alerts", href: "/dashboard/ops/alerts", label: "Alerts", show: (c) => isAdminLevelRole(c.role) },
 ];
 
 export function visibleOpsTabs(ctx: OpsContext): OpsTab[] {
