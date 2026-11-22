@@ -7,16 +7,16 @@ import { Copy } from "lucide-react";
 import {
   connectTelegramWebhook,
   createGroupLinkCode,
-  sendTestAlert,
+  sendAdminAlert,
   unlinkGroup,
   type AlertsAdminData,
 } from "@/app/actions/alerts";
-import { Badge, Field, Panel, PrimaryButton, SecondaryButton, SectionLabel, SegmentedToggle, Select, TextArea } from "@/components/admin/ui";
+import { Badge, Field, Panel, PrimaryButton, SecondaryButton, SectionLabel, SegmentedToggle, Select, TextArea, TextInput } from "@/components/admin/ui";
 
 export function AlertsAdmin({ data }: { data: AlertsAdminData }) {
   return (
     <div className="flex flex-col gap-4">
-      <TestAlertForm data={data} />
+      <SendAlertForm data={data} />
       <CoverageTable data={data} />
       <TelegramSetup data={data} />
     </div>
@@ -24,31 +24,41 @@ export function AlertsAdmin({ data }: { data: AlertsAdminData }) {
 }
 
 // ---------------------------------------------------------------------------
-function TestAlertForm({ data }: { data: AlertsAdminData }) {
-  const [target, setTarget] = useState<"committee" | "person">("committee");
+function SendAlertForm({ data }: { data: AlertsAdminData }) {
+  const [target, setTarget] = useState<"everyone" | "committee" | "person">("committee");
   const [id, setId] = useState("");
-  const [message, setMessage] = useState("This is a test. No action needed.");
+  const [kind, setKind] = useState<"announcement" | "test">("announcement");
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
   const [includeGroup, setIncludeGroup] = useState(true);
   const [sending, setSending] = useState(false);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!id) return toast.error(target === "person" ? "Pick a person." : "Pick a committee.");
+    if (target !== "everyone" && !id) return toast.error(target === "person" ? "Pick a person." : "Pick a committee.");
     setSending(true);
-    const res = await sendTestAlert({ target, id, message, includeGroup });
+    const res = await sendAdminAlert({ target, id: id || undefined, kind, title, message, includeGroup });
     setSending(false);
     if (!res.success) return toast.error(res.error);
     toast.success(
-      `Sent to ${res.people} ${res.people === 1 ? "person" : "people"}: ${res.push} phone notification${res.push === 1 ? "" : "s"}, ${res.telegram} Telegram message${res.telegram === 1 ? "" : "s"}${res.groups ? `, ${res.groups} group` : ""}.${res.pushFailed ? ` ${res.pushFailed} device(s) didn’t accept it.` : ""}`,
+      `Sent to ${res.people} ${res.people === 1 ? "person" : "people"}: ${res.push} phone notification${res.push === 1 ? "" : "s"}, ${res.telegram} Telegram message${res.telegram === 1 ? "" : "s"}${res.groups ? `, ${res.groups} group${res.groups === 1 ? "" : "s"}` : ""}.${res.pushFailed ? ` ${res.pushFailed} device(s) didn’t accept it.` : ""}`,
       { duration: 10_000 },
     );
+    setTitle("");
+    setMessage("");
   }
+
+  const options = target === "person" ? data.staff.map((s) => ({ id: s.id, name: s.full_name })) : data.committees;
 
   return (
     <Panel className="px-5 py-5">
       <form onSubmit={send} className="flex flex-col gap-3">
-        <SectionLabel>Send a test alert</SectionLabel>
-        <div className="self-start">
+        <SectionLabel>Send an alert</SectionLabel>
+        <p className="m-0 font-ui text-[13px] text-ignite-muted">
+          It appears in each person’s Notifications (the bell) with your name and the time, and as a phone notification
+          and Telegram message where they’ve turned those on.
+        </p>
+        <div className="flex flex-wrap gap-3">
           <SegmentedToggle
             value={target}
             onChange={(v) => {
@@ -56,32 +66,52 @@ function TestAlertForm({ data }: { data: AlertsAdminData }) {
               setId("");
             }}
             options={[
+              { value: "everyone", label: "Everyone" },
               { value: "committee", label: "A committee" },
               { value: "person", label: "One person" },
             ]}
           />
+          <SegmentedToggle
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "announcement", label: "Announcement" },
+              { value: "test", label: "Test" },
+            ]}
+          />
         </div>
-        <Field label={target === "person" ? "Person" : "Committee"}>
-          <Select value={id} onChange={(e) => setId(e.target.value)} className="sm:max-w-[360px]">
-            <option value="">Choose…</option>
-            {(target === "person" ? data.staff.map((s) => ({ id: s.id, name: s.full_name })) : data.committees).map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </Select>
+        {target !== "everyone" && (
+          <Field label={target === "person" ? "Person" : "Committee"}>
+            <Select value={id} onChange={(e) => setId(e.target.value)} className="sm:max-w-[360px]">
+              <option value="">Choose…</option>
+              {options.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        <Field label="Title">
+          <TextInput
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={120}
+            placeholder={kind === "test" ? "Test alert" : "Dinner is served at the canteen"}
+            required
+          />
         </Field>
-        <Field label="Message">
-          <TextArea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={300} rows={2} />
+        <Field label="Message (optional)">
+          <TextArea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} rows={3} />
         </Field>
-        {target === "committee" && (
+        {target !== "person" && (
           <label className="flex items-center gap-2 font-ui text-[14px] text-ignite-ink-soft">
             <input type="checkbox" checked={includeGroup} onChange={(e) => setIncludeGroup(e.target.checked)} />
-            Also post in the committee’s Telegram group
+            {target === "everyone" ? "Also post in the all-volunteers Telegram group" : "Also post in the committee’s Telegram group"}
           </label>
         )}
         <PrimaryButton type="submit" loading={sending} disabled={sending} className="sm:w-auto sm:self-start">
-          Send test
+          Send alert
         </PrimaryButton>
       </form>
     </Panel>

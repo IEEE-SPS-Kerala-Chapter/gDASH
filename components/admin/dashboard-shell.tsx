@@ -8,7 +8,7 @@ import { BrandLogo, GridBackground, LogoHeaderBar, Spinner } from "@/components/
 import { signOut } from "@/app/actions/auth";
 import { roleLabel, isAdminLevelRole } from "@/lib/roles";
 import { canOpenOps } from "@/lib/ops-tabs";
-import { AlertListener } from "@/components/ops/alert-listener";
+import { NotificationBell } from "@/components/ops/notification-bell";
 import { cn } from "@/lib/utils";
 
 /**
@@ -60,7 +60,6 @@ export function DashboardShell({
 
   return (
     <div className="relative flex min-h-screen bg-ignite-bg font-ui text-ignite-ink-soft">
-      {canOpenOps(role) && <AlertListener />}
       <GridBackground faded />
 
       {/* Sidebar — desktop only; mobile gets a compact top bar instead. */}
@@ -148,7 +147,7 @@ export function DashboardShell({
 
       {/* Content column: logo bar + compact top bar (mobile/tablet only) + main, stacked. Sidebar stays untouched to the left. */}
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-        <LogoHeaderBar />
+        <LogoHeaderBar actions={canOpenOps(role) ? <NotificationBell /> : undefined} />
         <header className="flex items-center justify-between border-b border-ignite-edge/[0.08] bg-ignite-surface px-5 py-3.5 lg:hidden">
           <div className="flex items-center gap-3">
             <BrandLogo className="h-7" />

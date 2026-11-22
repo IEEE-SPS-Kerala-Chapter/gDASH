@@ -111,7 +111,7 @@ export async function sendMeTestAlert(): Promise<({ success: true } & AlertRepor
     kind: "test",
     title: "gdash test alert",
     body: "If you can see this, alerts reach you on this device.",
-    url: "/dashboard/ops/my-shift",
+    url: "/dashboard/notifications",
     profileIds: [caller.userId],
     sentBy: caller.userId,
   });
@@ -140,23 +140,66 @@ export async function unlinkMyTelegram(): Promise<{ success: true } | Fail> {
   return { success: true };
 }
 
-export type InAppAlert = { id: string; kind: string; title: string; body: string | null; url: string | null; created_at: string };
+export type InAppAlert = {
+  id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  url: string | null;
+  created_at: string;
+  read_at: string | null;
+  /** Full name of whoever sent it; null for automatic alerts. */
+  sender: string | null;
+};
 
-/** Unread alerts from the last 2 hours, for the in-app banner. */
-export async function getMyNewAlerts(): Promise<{ success: true; alerts: InAppAlert[] } | Fail> {
+type RawAlert = Omit<InAppAlert, "sender"> & { sender: { full_name: string } | { full_name: string }[] | null };
+const ALERT_COLUMNS = "id, kind, title, body, url, created_at, read_at, sender:profiles!notifications_sent_by_fkey(full_name)";
+function toAlert(r: RawAlert): InAppAlert {
+  const s = Array.isArray(r.sender) ? r.sender[0] : r.sender;
+  return { id: r.id, kind: r.kind, title: r.title, body: r.body, url: r.url, created_at: r.created_at, read_at: r.read_at, sender: s?.full_name ?? null };
+}
+
+/**
+ * For the bell, polled every 20 seconds: the unread count, plus unread
+ * alerts from the last 2 hours (the bell shows each once as a banner).
+ */
+export async function getAlertFeed(): Promise<{ success: true; unread: number; recent: InAppAlert[] } | Fail> {
   const caller = await requireStaff();
   if (!caller) return NOT_STAFF;
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("notifications")
-    .select("id, kind, title, body, url, created_at")
-    .eq("profile_id", caller.userId)
-    .is("read_at", null)
-    .gte("created_at", new Date(Date.now() - 2 * 3_600_000).toISOString())
-    .order("created_at", { ascending: true })
-    .limit(10);
-  if (error) return { success: false, error: "Could not load alerts." };
-  return { success: true, alerts: data ?? [] };
+  const [countQ, recentQ] = await Promise.all([
+    supabase.from("notifications").select("id", { count: "exact", head: true }).eq("profile_id", caller.userId).is("read_at", null),
+    supabase
+      .from("notifications")
+      .select(ALERT_COLUMNS)
+      .eq("profile_id", caller.userId)
+      .is("read_at", null)
+      .gte("created_at", new Date(Date.now() - 2 * 3_600_000).toISOString())
+      .order("created_at", { ascending: true })
+      .limit(10),
+  ]);
+  if (countQ.error || recentQ.error) return { success: false, error: "Could not load alerts." };
+  return { success: true, unread: countQ.count ?? 0, recent: ((recentQ.data ?? []) as RawAlert[]).map(toAlert) };
+}
+
+const ALERT_KINDS = ["test", "help", "nap", "announcement", "system"] as const;
+const PAGE = 30;
+
+/** The Notifications screen: your alerts, newest first, 30 at a time. */
+export async function getMyNotifications(opts: { unreadOnly?: boolean; kind?: string; before?: string } = {}): Promise<
+  { success: true; items: InAppAlert[]; hasMore: boolean } | Fail
+> {
+  const caller = await requireStaff();
+  if (!caller) return NOT_STAFF;
+  const supabase = await createClient();
+  let q = supabase.from("notifications").select(ALERT_COLUMNS).eq("profile_id", caller.userId);
+  if (opts.unreadOnly) q = q.is("read_at", null);
+  if (opts.kind && (ALERT_KINDS as readonly string[]).includes(opts.kind)) q = q.eq("kind", opts.kind);
+  if (opts.before && !Number.isNaN(Date.parse(opts.before))) q = q.lt("created_at", new Date(opts.before).toISOString());
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(PAGE + 1);
+  if (error) return { success: false, error: "Could not load notifications." };
+  const rows = ((data ?? []) as RawAlert[]).map(toAlert);
+  return { success: true, items: rows.slice(0, PAGE), hasMore: rows.length > PAGE };
 }
 
 export async function markAlertsRead(ids: string[]): Promise<{ success: true } | Fail> {
@@ -166,6 +209,20 @@ export async function markAlertsRead(ids: string[]): Promise<{ success: true } |
   const supabase = await createClient();
   const { error } = await supabase.rpc("mark_my_notifications_read", { p_ids: clean });
   return error ? { success: false, error: "Could not update alerts." } : { success: true };
+}
+
+export async function markAllAlertsRead(): Promise<{ success: true } | Fail> {
+  const caller = await requireStaff();
+  if (!caller) return NOT_STAFF;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("notifications").select("id").eq("profile_id", caller.userId).is("read_at", null).limit(1000);
+  if (error) return { success: false, error: "Could not update alerts." };
+  const ids = (data ?? []).map((r) => r.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error: e } = await supabase.rpc("mark_my_notifications_read", { p_ids: ids.slice(i, i + 200) });
+    if (e) return { success: false, error: "Could not update alerts." };
+  }
+  return { success: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -288,40 +345,63 @@ export async function unlinkGroup(id: string): Promise<{ success: true } | Fail>
   return { success: true };
 }
 
-const testSchema = z.object({
-  target: z.enum(["person", "committee"]),
-  id: z.string().regex(UUID),
-  message: z.string().trim().min(1, "Write a message.").max(300),
-  includeGroup: z.boolean().optional(),
-});
+const sendSchema = z
+  .object({
+    target: z.enum(["everyone", "committee", "person"]),
+    id: z.string().regex(UUID).optional(),
+    kind: z.enum(["announcement", "test"]),
+    title: z.string().trim().min(1, "Give the alert a title.").max(120),
+    message: z.string().trim().max(500).optional(),
+    includeGroup: z.boolean().optional(),
+  })
+  .refine((v) => v.target === "everyone" || Boolean(v.id), { message: "Choose who gets it." });
 
-/** Admin test alert to a person or a committee (10 per 10 minutes per admin). */
-export async function sendTestAlert(input: z.input<typeof testSchema>): Promise<({ success: true } & AlertReport) | Fail> {
+const STAFF_ROLES = ["volunteer", "judge", "admin", "super_admin"];
+
+/**
+ * Admins send an alert (announcement or test) to everyone, a committee or
+ * one person. It lands in each person's Notifications with the sender's
+ * name. At most 20 sends per admin per 10 minutes.
+ */
+export async function sendAdminAlert(input: z.input<typeof sendSchema>): Promise<({ success: true } & AlertReport) | Fail> {
   const caller = await requireAdmin();
   if (!caller) return NOT_ADMIN;
-  const parsed = testSchema.safeParse(input);
-  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Check the test alert." };
+  const parsed = sendSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Check the alert." };
+
   const admin = createAdminClient();
   const { count } = await admin
-    .from("notifications")
+    .from("audit_logs")
     .select("id", { count: "exact", head: true })
-    .eq("sent_by", caller.userId)
-    .eq("kind", "test")
+    .eq("actor_id", caller.userId)
+    .eq("action", "alerts.sent")
     .gte("created_at", new Date(Date.now() - 10 * 60_000).toISOString());
-  if ((count ?? 0) >= 50) return { success: false, error: "Too many test alerts in 10 minutes. Try again shortly." };
+  if ((count ?? 0) >= 20) return { success: false, error: "You’ve sent 20 alerts in 10 minutes. Try again shortly." };
 
-  const { target, id, message, includeGroup } = parsed.data;
+  const { target, id, kind, title, message, includeGroup } = parsed.data;
+  let profileIds: string[] | undefined;
+  if (target === "person") profileIds = [id!];
+  if (target === "everyone") {
+    const { data } = await admin.from("profiles").select("id").in("role", STAFF_ROLES);
+    profileIds = (data ?? []).map((p) => p.id);
+  }
   const report = await sendAlert({
-    kind: "test",
-    title: "Test alert from the control room",
-    body: message,
-    url: "/dashboard/ops/my-shift",
-    profileIds: target === "person" ? [id] : undefined,
-    committeeIds: target === "committee" ? [id] : undefined,
+    kind,
+    title,
+    body: message || undefined,
+    url: "/dashboard/notifications",
+    profileIds,
+    committeeIds: target === "committee" ? [id!] : undefined,
     toCommitteeGroups: target === "committee" && includeGroup,
+    toAllVolunteersGroup: target === "everyone" && includeGroup,
     sentBy: caller.userId,
   });
   const supabase = await createClient();
-  await logAuditEvent(supabase, "alerts.test_sent", { targetType: target, targetId: id, metadata: { ...report } });
+  await logAuditEvent(supabase, "alerts.sent", {
+    targetType: target,
+    targetId: target === "everyone" ? null : id,
+    targetLabel: title,
+    metadata: { kind, ...report },
+  });
   return { success: true, ...report };
 }

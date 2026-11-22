@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getCallerRole } from "./admin";
@@ -7,6 +8,36 @@ import { isAdminLevelRole } from "@/lib/roles";
 import { logAuditEvent } from "@/lib/audit-log";
 import { revalidateDashboard } from "@/lib/revalidate-dashboard";
 import { canOpenOps } from "@/lib/ops-tabs";
+import { sendAlert } from "@/lib/notify";
+import { POSITION_LABELS, formatIstRange } from "@/lib/ops-format";
+
+type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Tells people they were put on (or taken off) a shift. Sent after the
+ * response, so assigning stays fast; the alert names the admin who did it.
+ */
+async function notifyShiftChange(supabase: SupabaseServer, shiftId: string, profileIds: string[], added: boolean, sentBy: string) {
+  if (!profileIds.length) return;
+  const { data: shift } = await supabase
+    .from("shifts")
+    .select("title, zone, starts_at, ends_at, committees(name)")
+    .eq("id", shiftId)
+    .single();
+  if (!shift) return;
+  const committee = (Array.isArray(shift.committees) ? shift.committees[0] : shift.committees) as { name: string } | null;
+  const when = formatIstRange(shift.starts_at, shift.ends_at);
+  after(() =>
+    sendAlert({
+      kind: "system",
+      title: added ? `You’re on a shift: ${shift.title}` : `Taken off a shift: ${shift.title}`,
+      body: [when, shift.zone, committee ? `${committee.name} committee` : null].filter(Boolean).join(" · "),
+      url: "/dashboard/ops/my-shift",
+      profileIds,
+      sentBy,
+    }).then(() => undefined),
+  );
+}
 
 /**
  * Ground operations, part 1: committees, shifts and "My shift"
@@ -139,10 +170,30 @@ export async function setCommitteeMember(committeeId: string, profileId: string,
     return { success: false, error: "Pick a committee, a person and a position." };
   }
   const supabase = await createClient();
+  const { data: before } = await supabase
+    .from("committee_members")
+    .select("position")
+    .eq("committee_id", committeeId)
+    .eq("profile_id", profileId)
+    .maybeSingle();
   const { error } = await supabase
     .from("committee_members")
     .upsert({ committee_id: committeeId, profile_id: profileId, position, added_by: admin.userId }, { onConflict: "committee_id,profile_id" });
   if (error) return { success: false, error: "Could not save that committee member." };
+  if (before?.position !== position) {
+    const { data: c } = await supabase.from("committees").select("name").eq("id", committeeId).single();
+    const role = POSITION_LABELS[position] ?? position;
+    after(() =>
+      sendAlert({
+        kind: "system",
+        title: before ? `Your role in ${c?.name ?? "your committee"} is now ${role}` : `You’re in the ${c?.name ?? ""} committee`.replace("  ", " "),
+        body: before ? undefined : `Position: ${role}. Your shifts and leads are under My shift.`,
+        url: "/dashboard/ops/my-shift",
+        profileIds: [profileId],
+        sentBy: admin.userId,
+      }).then(() => undefined),
+    );
+  }
   await logAuditEvent(supabase, "ops.committee_member_set", {
     targetType: "committee",
     targetId: committeeId,
@@ -165,6 +216,17 @@ export async function removeCommitteeMember(committeeId: string, profileId: stri
     targetId: committeeId,
     metadata: { profile_id: profileId },
   });
+  const { data: c } = await supabase.from("committees").select("name").eq("id", committeeId).single();
+  const sentBy = (await getCallerRole())?.userId ?? null;
+  after(() =>
+    sendAlert({
+      kind: "system",
+      title: `You’ve been taken off the ${c?.name ?? ""} committee`.replace("  ", " "),
+      url: "/dashboard/ops/my-shift",
+      profileIds: [profileId],
+      sentBy,
+    }).then(() => undefined),
+  );
   revalidateDashboard();
   return { success: true };
 }
@@ -262,6 +324,12 @@ export async function setShiftAssignment(shiftId: string, profileId: string, ass
     return { success: false, error: "Pick a shift and a person." };
   }
   const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("shift_assignments")
+    .select("profile_id")
+    .eq("shift_id", shiftId)
+    .eq("profile_id", profileId)
+    .maybeSingle();
   const { error } = assigned
     ? await supabase
         .from("shift_assignments")
@@ -273,6 +341,33 @@ export async function setShiftAssignment(shiftId: string, profileId: string, ass
     targetId: shiftId,
     metadata: { profile_id: profileId },
   });
+  // Only tell people about a real change (not a repeat click).
+  if (assigned !== Boolean(existing)) await notifyShiftChange(supabase, shiftId, [profileId], assigned, admin.userId);
   revalidateDashboard();
   return { success: true };
+}
+
+/** Puts every member of the shift's committee on it, and tells the new ones. */
+export async function assignCommitteeToShift(shiftId: string): Promise<{ success: true; added: number } | Fail> {
+  const admin = await requireAdmin();
+  if (!admin) return NOT_ADMIN;
+  if (!uuid.safeParse(shiftId).success) return { success: false, error: "That shift doesn't exist." };
+  const supabase = await createClient();
+  const { data: shift } = await supabase.from("shifts").select("committee_id").eq("id", shiftId).single();
+  if (!shift) return { success: false, error: "That shift doesn't exist." };
+  const [{ data: members }, { data: already }] = await Promise.all([
+    supabase.from("committee_members").select("profile_id").eq("committee_id", shift.committee_id),
+    supabase.from("shift_assignments").select("profile_id").eq("shift_id", shiftId),
+  ]);
+  const have = new Set((already ?? []).map((a) => a.profile_id));
+  const toAdd = (members ?? []).map((m) => m.profile_id).filter((p) => !have.has(p));
+  if (!toAdd.length) return { success: true, added: 0 };
+  const { error } = await supabase
+    .from("shift_assignments")
+    .insert(toAdd.map((profile_id) => ({ shift_id: shiftId, profile_id, assigned_by: admin.userId })));
+  if (error) return { success: false, error: "Could not add the committee to the shift." };
+  await logAuditEvent(supabase, "ops.shift_committee_assigned", { targetType: "shift", targetId: shiftId, metadata: { added: toAdd.length } });
+  await notifyShiftChange(supabase, shiftId, toAdd, true, admin.userId);
+  revalidateDashboard();
+  return { success: true, added: toAdd.length };
 }

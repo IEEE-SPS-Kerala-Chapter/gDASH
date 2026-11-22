@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Check, X } from "lucide-react";
 import {
+  assignCommitteeToShift,
   createShift,
   deleteShift,
   removeCommitteeMember,
@@ -360,6 +361,20 @@ function ShiftRow({
           </span>
         ))}
       </div>
+      {own.length > 0 && committee && (
+        <div className="flex flex-wrap items-center gap-2">
+          <SecondaryButton
+            type="button"
+            onClick={async () => {
+              const res = await assignCommitteeToShift(shift.id);
+              if (!res.success) return toast.error(res.error);
+              toast.success(res.added ? `Added ${res.added} ${res.added === 1 ? "person" : "people"} from ${committee.name}. They’ve been notified.` : "Everyone is already on it.");
+            }}
+          >
+            Add whole {committee.name} committee ({own.length})
+          </SecondaryButton>
+        </div>
+      )}
       <div className="flex flex-col gap-2 sm:flex-row">
         <Select aria-label="Person to put on this shift" value={person} onChange={(e) => setPerson(e.target.value)} className="sm:flex-1">
           <option value="">Put someone on this shift…</option>
@@ -386,7 +401,7 @@ function ShiftRow({
           type="button"
           disabled={!person}
           onClick={async () => {
-            if (await run(() => setShiftAssignment(shift.id, person, true), "Added to the shift.")) setPerson("");
+            if (await run(() => setShiftAssignment(shift.id, person, true), "Added to the shift. They’ve been notified.")) setPerson("");
           }}
         >
           Add

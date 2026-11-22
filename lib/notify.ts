@@ -26,6 +26,8 @@ export type AlertInput = {
   toCommitteeGroups?: boolean;
   /** Also post to the control-room Telegram group. */
   toControlRoom?: boolean;
+  /** Also post to the all-volunteers Telegram group. */
+  toAllVolunteersGroup?: boolean;
   sentBy?: string | null;
 };
 export type AlertReport = { people: number; push: number; pushFailed: number; telegram: number; groups: number };
@@ -118,6 +120,7 @@ export async function sendAlert(input: AlertInput): Promise<AlertReport> {
     const groupFilters: string[] = [];
     if (input.toCommitteeGroups && committeeIds.length) groupFilters.push(`committee_id.in.(${committeeIds.join(",")})`);
     if (input.toControlRoom) groupFilters.push("purpose.eq.control_room");
+    if (input.toAllVolunteersGroup) groupFilters.push("purpose.eq.all_volunteers");
     if (groupFilters.length) {
       const { data: chats } = await admin.from("telegram_chats").select("chat_id").or(groupFilters.join(","));
       for (const c of chats ?? []) if ((await telegramSend(c.chat_id, html)).ok) report.groups++;

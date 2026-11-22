@@ -57,7 +57,16 @@ export function GridBackground({ faded = false }: { faded?: boolean }) {
  * always white (the logos need it) in both themes, with the light/dark
  * theme toggle on its own row just below it.
  */
-export function LogoHeaderBar({ className, onHero = false }: { className?: string; onHero?: boolean }) {
+export function LogoHeaderBar({
+  className,
+  onHero = false,
+  actions,
+}: {
+  className?: string;
+  onHero?: boolean;
+  /** Extra controls shown left of the theme toggle (e.g. the staff notification bell). */
+  actions?: ReactNode;
+}) {
   return (
     <>
       <div className={cn("sticky top-0 z-30 w-full", className)}>
@@ -91,7 +100,8 @@ export function LogoHeaderBar({ className, onHero = false }: { className?: strin
       {/* Theme toggle on its own row just below the bar, so page content always
           starts beneath it instead of under it. `onHero` gives the row the
           backdrop of a HeroShell / themed hero that follows it. */}
-      <div className={cn("flex justify-end px-4 pt-3 lg:px-8", onHero ? "-mb-px bg-ignite-bg pb-px dark:bg-ignite-navy" : "bg-transparent")}>
+      <div className={cn("flex items-center justify-end gap-2 px-4 pt-3 lg:px-8", onHero ? "-mb-px bg-ignite-bg pb-px dark:bg-ignite-navy" : "bg-transparent")}>
+        {actions}
         <ThemeToggle />
       </div>
     </>
