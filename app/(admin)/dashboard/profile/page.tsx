@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getMfaState, MFA_REQUIRED_ROLES } from "@/lib/staff-mfa";
+import { getMfaState, mfaRequiredFor } from "@/lib/staff-mfa";
 import { roleLabel } from "@/lib/roles";
 import { PageHeading, Panel, SectionLabel } from "@/components/admin/ui";
 import { ProfileSecurity } from "@/components/admin/profile-security";
@@ -25,7 +25,7 @@ export default async function ProfilePage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("full_name, email, role, created_at")
+    .select("full_name, email, role, roles, created_at")
     .eq("id", user.id)
     .single();
   if (!profile) redirect("/");
@@ -43,7 +43,7 @@ export default async function ProfilePage() {
   const rows: [string, string][] = [
     ["Name", profile.full_name],
     ["Email", profile.email],
-    ["Role", roleLabel(profile.role)],
+    [(profile.roles ?? []).length > 1 ? "Roles" : "Role", (profile.roles ?? [profile.role]).map(roleLabel).join(", ")],
     ["Account created", formatDate(profile.created_at)],
     ["Last sign-in", formatDate(user.last_sign_in_at)],
   ];
@@ -67,7 +67,7 @@ export default async function ProfilePage() {
       <ProfileSecurity
         email={profile.email}
         enrolled={enrolled}
-        required={MFA_REQUIRED_ROLES.includes(profile.role)}
+        required={mfaRequiredFor(profile.roles ?? [profile.role])}
         backupCodesLeft={backupCodesLeft ?? null}
       />
     </div>

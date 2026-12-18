@@ -399,7 +399,7 @@ export async function sendAdminAlert(input: z.input<typeof sendSchema>): Promise
   let profileIds: string[] | undefined;
   if (target === "person") profileIds = [id!];
   if (target === "everyone") {
-    const { data } = await admin.from("profiles").select("id").in("role", STAFF_ROLES);
+    const { data } = await admin.from("profiles").select("id").overlaps("roles", [...STAFF_ROLES]);
     profileIds = (data ?? []).map((p) => p.id);
   }
   let audience: string | undefined = target === "everyone" ? "Everyone" : undefined;

@@ -34,10 +34,16 @@ export async function getMfaState(supabase: SupabaseClient, user: Pick<User, "fa
 }
 
 /** Whether a staff session with this role may use staff powers. */
-export function mfaSatisfied(state: MfaState | null, role: string): boolean {
+/** True if any of these roles (everything the person holds) requires 2FA. */
+export function mfaRequiredFor(roles: string | readonly string[]): boolean {
+  return (typeof roles === "string" ? [roles] : roles).some((r) => MFA_REQUIRED_ROLES.includes(r));
+}
+
+/** `roles`: every role the person holds (profiles.roles), so switching roles never skips 2FA. */
+export function mfaSatisfied(state: MfaState | null, roles: string | readonly string[]): boolean {
   if (!state) return false;
   if (state.verified) return true;
-  return !state.enrolled && !MFA_REQUIRED_ROLES.includes(role);
+  return !state.enrolled && !mfaRequiredFor(roles);
 }
 
 /** True when the current session has passed the authenticator-app code. */

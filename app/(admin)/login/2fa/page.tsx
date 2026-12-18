@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { GradientText, HeroShell, LogoHeaderBar } from "@/components/admin/ui";
 import { TwoFactor } from "@/components/admin/two-factor";
-import { getMfaState, hasVerifiedTotp, MFA_REQUIRED_ROLES, mfaSatisfied } from "@/lib/staff-mfa";
+import { getMfaState, hasVerifiedTotp, mfaRequiredFor, mfaSatisfied } from "@/lib/staff-mfa";
 import { STAFF_ROLES } from "@/lib/roles";
 
 // After the password: enter the authenticator-app code, or — with no app
@@ -19,7 +19,7 @@ export default async function TwoFactorPage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role, must_reset_password, mfa_skipped_at")
+    .select("role, roles, must_reset_password, mfa_skipped_at")
     .eq("id", user.id)
     .single();
   if (!profile || !STAFF_ROLES.includes(profile.role)) {
@@ -34,12 +34,12 @@ export default async function TwoFactorPage() {
   // who has nothing left to do here on to the dashboard itself.
   const mfa = await getMfaState(supabase, user);
   const enrolled = mfa?.enrolled ?? hasVerifiedTotp(user);
-  const nothingToDo = mfaSatisfied(mfa, profile.role) && (enrolled || Boolean(profile.mfa_skipped_at));
+  const nothingToDo = mfaSatisfied(mfa, profile.roles ?? [profile.role]) && (enrolled || Boolean(profile.mfa_skipped_at));
   const initialMode = nothingToDo
     ? "done"
     : enrolled
       ? "verify"
-      : MFA_REQUIRED_ROLES.includes(profile.role)
+      : mfaRequiredFor(profile.roles ?? [profile.role])
         ? "setup"
         : "choose";
 

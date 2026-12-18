@@ -25,7 +25,7 @@ export async function getJudgingOverview(): Promise<JudgingOverview> {
   const supabase = await createClient();
   const [teamsRes, judgesRes] = await Promise.all([
     supabase.from("teams").select(JUDGING_TEAM_SELECT).order("name"),
-    supabase.from("profiles").select("id, full_name, email").eq("role", "judge").order("full_name"),
+    supabase.from("profiles").select("id, full_name, email").contains("roles", ["judge"]).order("full_name"),
   ]);
   if (teamsRes.error || judgesRes.error) {
     console.error("getJudgingOverview failed:", teamsRes.error ?? judgesRes.error);

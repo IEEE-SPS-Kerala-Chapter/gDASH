@@ -9,6 +9,7 @@ import { signOut } from "@/app/actions/auth";
 import { roleLabel, isAdminLevelRole, isFinanceRole } from "@/lib/roles";
 import { canOpenOps } from "@/lib/ops-tabs";
 import { NotificationBell } from "@/components/ops/notification-bell";
+import { RoleSwitcher } from "@/components/admin/role-switcher";
 import { cn } from "@/lib/utils";
 
 /**
@@ -24,10 +25,14 @@ import { cn } from "@/lib/utils";
  */
 export function DashboardShell({
   role,
+  roles = [role],
   name,
   children,
 }: {
+  /** The role they are acting as now. */
   role: string;
+  /** Every role they hold; with more than one they get a switch. */
+  roles?: string[];
   name: string;
   children: React.ReactNode;
 }) {
@@ -130,6 +135,7 @@ export function DashboardShell({
           </nav>
         </div>
         <div className="flex flex-col gap-3.5">
+          {roles.length > 1 && <RoleSwitcher role={role} roles={roles} variant="sidebar" />}
           <button
             type="button"
             onClick={handleSignOut}
@@ -160,7 +166,11 @@ export function DashboardShell({
         <header className="flex items-center justify-between border-b border-ignite-edge/[0.08] bg-ignite-surface px-5 py-3.5 lg:hidden">
           <div className="flex items-center gap-3">
             <BrandLogo className="h-7" />
-            <span className="font-ui text-[12px] font-bold uppercase tracking-[0.14em] text-ignite-muted">{roleLabel(role)}</span>
+            {roles.length > 1 ? (
+              <RoleSwitcher role={role} roles={roles} variant="compact" />
+            ) : (
+              <span className="font-ui text-[12px] font-bold uppercase tracking-[0.14em] text-ignite-muted">{roleLabel(role)}</span>
+            )}
           </div>
           <button
             type="button"

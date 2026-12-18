@@ -7,7 +7,7 @@ import { csvField } from "@/lib/csv";
 
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isAdminLevelRole } from "@/lib/roles";
+import { ASSIGNABLE_ROLES, isAdminLevelRole, roleLabel, sortRoles } from "@/lib/roles";
 import { logAuditEvent } from "@/lib/audit-log";
 import { getMfaState, mfaSatisfied } from "@/lib/staff-mfa";
 import { registrationEditSchema, type RegistrationEdit } from "@/lib/validations/registration-edit";
@@ -54,9 +54,9 @@ export async function getCallerRole(): Promise<{ userId: string; role: string } 
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  const { data: profile } = await supabase.from("profiles").select("role, roles").eq("id", user.id).single();
   if (!profile) return null;
-  if (!mfaSatisfied(await getMfaState(supabase, user), profile.role)) return null;
+  if (!mfaSatisfied(await getMfaState(supabase, user), profile.roles ?? [profile.role])) return null;
 
   return { userId: user.id, role: profile.role };
 }
@@ -211,7 +211,9 @@ export async function getJudges(): Promise<
   const { data, error } = await supabase
     .from("profiles")
     .select("id, full_name, email")
-    .eq("role", "judge")
+    .contains("roles", ["judge"])
+    // Nobody is assigned to judge a team by themselves (the database refuses it too).
+    .neq("id", caller.userId)
     .order("full_name");
 
   if (error) {
@@ -247,6 +249,9 @@ export async function assignJudge(registrationId: string, judgeId: string): Prom
     return { success: false, error: "Only admins can assign judges." };
   }
 
+  if (judgeId === caller.userId) {
+    return { success: false, error: "You can't assign a team to yourself. Another admin has to do it." };
+  }
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("registration_assignments")
@@ -1138,7 +1143,10 @@ export type StaffAccount = {
   id: string;
   full_name: string;
   email: string;
+  /** The role they are acting as now. */
   role: string;
+  /** Every role they hold. */
+  roles: string[];
   created_at: string;
   /** Whether they've set up two-factor sign-in (an authenticator app). */
   mfaEnabled?: boolean;
@@ -1156,7 +1164,7 @@ export async function getStaffAccounts(): Promise<
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, email, role, created_at")
+    .select("id, full_name, email, role, roles, created_at")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -1229,7 +1237,13 @@ export async function resetStaffMfa(userId: string): Promise<{ success: true } |
   return { success: true };
 }
 
-const STAFF_ROLES = ["admin", "judge", "volunteer", "finance"] as const;
+/** Validates a set of roles the super-admin may give (never super_admin); sorted, no repeats. */
+function cleanRoles(input: unknown): string[] | null {
+  if (!Array.isArray(input)) return null;
+  const roles = [...new Set(input.map(String))];
+  if (!roles.length || roles.some((r) => !(ASSIGNABLE_ROLES as readonly string[]).includes(r))) return null;
+  return sortRoles(roles);
+}
 const STAFF_EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 type CreateStaffResult = { success: true; account: StaffAccount } | { success: false; error: string };
@@ -1299,7 +1313,8 @@ async function adoptExistingLogin(
 export async function createStaffAccount(input: {
   email: string;
   fullName: string;
-  role: string;
+  /** One or more of admin, judge, volunteer, finance. They start acting as the first (in display order). */
+  roles: string[];
   /**
    * "google": no password at all — they can only use "Sign in with Google"
    * with this exact email. "password": a temporary password they must
@@ -1322,9 +1337,11 @@ export async function createStaffAccount(input: {
   if (fullName.length < 2 || fullName.length > 80) {
     return { success: false, error: "Name must be 2-80 characters." };
   }
-  if (!STAFF_ROLES.includes(input.role as (typeof STAFF_ROLES)[number])) {
-    return { success: false, error: "Invalid role." };
+  const roles = cleanRoles(input.roles);
+  if (!roles) {
+    return { success: false, error: "Choose at least one role." };
   }
+  const role = roles[0];
   const googleOnly = input.signInMethod === "google";
   if (!googleOnly && (input.password ?? "").length < 8) {
     return { success: false, error: "Password must be at least 8 characters." };
@@ -1367,7 +1384,7 @@ export async function createStaffAccount(input: {
   const { error: roleError } = await admin
     .from("profiles")
     .upsert(
-      { id: createdUser.id, email, role: input.role, full_name: fullName, must_reset_password: !googleOnly },
+      { id: createdUser.id, email, role, roles, full_name: fullName, must_reset_password: !googleOnly },
       { onConflict: "id" },
     );
 
@@ -1387,7 +1404,8 @@ export async function createStaffAccount(input: {
     targetId: createdUser.id,
     targetLabel: email,
     metadata: {
-      role: input.role,
+      role,
+      roles,
       signInMethod: googleOnly ? "google" : "password",
       ...(createdLogin ? {} : { existingLogin: true }),
     },
@@ -1398,8 +1416,67 @@ export async function createStaffAccount(input: {
   revalidateDashboard();
   return {
     success: true,
-    account: { id: createdUser.id, full_name: fullName, email, role: input.role, created_at: createdUser.created_at },
+    account: { id: createdUser.id, full_name: fullName, email, role, roles, created_at: createdUser.created_at },
   };
+}
+
+type SetRolesResult = { success: true; account: StaffAccount } | { success: false; error: string };
+
+/**
+ * Super-admin only: change which roles someone holds (e.g. make an admin a
+ * judge too). They keep acting as their current role if they still hold it,
+ * otherwise they switch to the first remaining one. The super-admin role
+ * itself is never given or taken here; the super-admin may add other roles
+ * to their own account. Taking away Judge from someone with teams assigned
+ * is refused: unassign those teams first, so no scoring is left half done.
+ */
+export async function setStaffRoles(userId: string, rolesInput: string[]): Promise<SetRolesResult> {
+  const caller = await getCallerRole();
+  if (!caller || caller.role !== "super_admin") {
+    return { success: false, error: "Only the super-admin can change roles." };
+  }
+  const supabase = await createClient();
+  const { data: target } = await supabase
+    .from("profiles")
+    .select("id, full_name, email, role, roles, created_at")
+    .eq("id", userId)
+    .single();
+  if (!target) return { success: false, error: "Account not found." };
+
+  const before: string[] = target.roles ?? [target.role];
+  const isSuper = before.includes("super_admin");
+  if (isSuper && userId !== caller.userId) {
+    return { success: false, error: "Only the super-admin can change their own roles." };
+  }
+  const chosen = cleanRoles(rolesInput.filter((r) => r !== "super_admin"));
+  if (!chosen && !isSuper) return { success: false, error: "Choose at least one role." };
+  const roles = sortRoles(isSuper ? ["super_admin", ...(chosen ?? [])] : (chosen as string[]));
+
+  if (before.includes("judge") && !roles.includes("judge")) {
+    const { count } = await supabase
+      .from("registration_assignments")
+      .select("id", { count: "exact", head: true })
+      .eq("judge_id", userId);
+    if (count) {
+      return {
+        success: false,
+        error: `${target.full_name} is assigned ${count} team${count === 1 ? "" : "s"} to judge. Remove those assignments first, then take away the Judge role.`,
+      };
+    }
+  }
+
+  const role = roles.includes(target.role) ? target.role : roles[0];
+  const { error } = await createAdminClient().from("profiles").update({ roles, role }).eq("id", userId);
+  if (error) return { success: false, error: "Could not change roles." };
+
+  await logAuditEvent(supabase, "staff.roles_changed", {
+    targetType: "profile",
+    targetId: userId,
+    targetLabel: target.email,
+    metadata: { from: before, to: roles, labels: roles.map(roleLabel).join(", ") },
+  });
+  revalidateDashboard();
+  return { success: true, account: { ...target, role, roles } };
 }
 
 type DeleteStaffResult = { success: true } | { success: false; error: string };
@@ -1428,11 +1505,11 @@ export async function deleteStaffAccount(userId: string): Promise<DeleteStaffRes
   }
 
   const supabase = await createClient();
-  const { data: target } = await supabase.from("profiles").select("email, role").eq("id", userId).single();
+  const { data: target } = await supabase.from("profiles").select("email, role, roles").eq("id", userId).single();
   if (!target) {
     return { success: false, error: "Account not found." };
   }
-  if (target.role === "super_admin") {
+  if (target.role === "super_admin" || (target.roles ?? []).includes("super_admin")) {
     return { success: false, error: "Can't delete a super-admin account here." };
   }
 

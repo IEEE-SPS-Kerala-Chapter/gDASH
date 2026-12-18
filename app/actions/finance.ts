@@ -72,10 +72,10 @@ async function rpc(supabase: SupabaseServer, fn: string, args: Record<string, un
 /** Who gets told about new requests and bills: Finance Members, else admins. */
 async function financeRecipients(excludeId: string): Promise<string[]> {
   const admin = createAdminClient();
-  const { data: fin } = await admin.from("profiles").select("id").eq("role", "finance");
+  const { data: fin } = await admin.from("profiles").select("id").contains("roles", ["finance"]);
   let ids = (fin ?? []).map((r) => r.id as string);
   if (!ids.length) {
-    const { data: admins } = await admin.from("profiles").select("id").in("role", ["admin", "super_admin"]);
+    const { data: admins } = await admin.from("profiles").select("id").overlaps("roles", ["admin", "super_admin"]);
     ids = (admins ?? []).map((r) => r.id as string);
   }
   return ids.filter((id) => id !== excludeId);
@@ -420,7 +420,7 @@ export async function requestReallocation(input: { fromLineId: string; toLineId:
     metadata: { amount: formatINR(input.amountPaise), reason: input.reason },
   });
   if (caller.role !== "super_admin") {
-    const { data: supers } = await createAdminClient().from("profiles").select("id").eq("role", "super_admin");
+    const { data: supers } = await createAdminClient().from("profiles").select("id").contains("roles", ["super_admin"]);
     notifyLater({
       kind: "system",
       title: `Budget reallocation to approve: ${formatINR(input.amountPaise)}`,
@@ -1004,7 +1004,7 @@ export async function decideExpense(id: string, decision: "approve" | "return" |
       .filter(Boolean)
       .join(" and ");
     // Let the super-admin know there is something waiting for them.
-    const { data: supers } = await createAdminClient().from("profiles").select("id").eq("role", "super_admin");
+    const { data: supers } = await createAdminClient().from("profiles").select("id").contains("roles", ["super_admin"]);
     const { data: row } = await supabase.from("fin_expenses").select("ref_no, title").eq("id", id).single();
     notifyLater({
       kind: "system",
@@ -1265,7 +1265,7 @@ export async function getAdvances(): Promise<({ success: true; callerId: string;
       .from("fin_advances")
       .select("id, ref_no, holder_id, amount_paise, purpose, given_on, mode, reference, returned_paise, settled_at")
       .order("given_on", { ascending: false }),
-    supabase.from("profiles").select("id, full_name, email, role").in("role", ["volunteer", "judge", "admin", "super_admin", "finance"]).order("full_name"),
+    supabase.from("profiles").select("id, full_name, email, role").overlaps("roles", ["volunteer", "judge", "admin", "super_admin", "finance"]).order("full_name"),
   ]);
   if (error) return { success: false, error: "Could not load advances." };
   const ids = (rows ?? []).map((r) => r.id);

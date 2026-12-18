@@ -68,7 +68,7 @@ export async function sendMessage(input: z.input<typeof schema>): Promise<{ succ
   let toControlRoom = false;
 
   if (to === "control_room") {
-    const { data } = await admin.from("profiles").select("id").in("role", ["admin", "super_admin"]);
+    const { data } = await admin.from("profiles").select("id").overlaps("roles", ["admin", "super_admin"]);
     profileIds = (data ?? []).map((p) => p.id);
     toControlRoom = true;
     audience = "Control room";

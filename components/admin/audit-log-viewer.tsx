@@ -25,6 +25,8 @@ const ACTION_LABELS: Record<string, string> = {
   "judge.unassigned": "Removed a judge assignment",
   "judge.score_submitted": "Submitted a score",
   "staff.created": "Created a staff account",
+  "staff.roles_changed": "Changed a staff member's roles",
+  "staff.role_switched": "Switched role",
   "registrations.exported": "Exported registrations CSV",
   "registrations.stats_exported": "Exported team stats CSV",
   "registrations.finale_exported": "Exported finale shortlist CSV",

@@ -4,7 +4,7 @@ import { createHash, randomInt } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAuditEvent } from "@/lib/audit-log";
-import { hasVerifiedTotp, MFA_REQUIRED_ROLES } from "@/lib/staff-mfa";
+import { hasVerifiedTotp, mfaRequiredFor } from "@/lib/staff-mfa";
 import { LOCKED_MESSAGE, clientIp, minutesUntil, recordStaffAttempt, staffLockStatus } from "@/lib/staff-lockout";
 import { STAFF_ROLES } from "@/lib/roles";
 
@@ -36,9 +36,9 @@ async function staffUser() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user?.email) return null;
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  const { data: profile } = await supabase.from("profiles").select("role, roles").eq("id", user.id).single();
   if (!profile || !STAFF_ROLES.includes(profile.role)) return null;
-  return { supabase, user, email: user.email, role: profile.role as string };
+  return { supabase, user, email: user.email, role: profile.role as string, roles: (profile.roles ?? [profile.role]) as string[] };
 }
 
 /** Refuses while the account is locked; null when the attempt may go ahead. */
@@ -225,7 +225,7 @@ export async function redeemBackupCode(code: string): Promise<{ success: true } 
 export async function skipMfaSetup(): Promise<{ success: true } | Fail> {
   const staff = await staffUser();
   if (!staff) return { success: false, error: "Please sign in again." };
-  if (MFA_REQUIRED_ROLES.includes(staff.role)) {
+  if (mfaRequiredFor(staff.roles)) {
     return { success: false, error: "Two-factor sign-in is required for the super-admin." };
   }
   if (hasVerifiedTotp(staff.user)) {
@@ -248,7 +248,7 @@ export async function skipMfaSetup(): Promise<{ success: true } | Fail> {
 export async function disableMfa(code: string): Promise<{ success: true } | Fail> {
   const staff = await staffUser();
   if (!staff) return { success: false, error: "Please sign in again." };
-  if (MFA_REQUIRED_ROLES.includes(staff.role)) {
+  if (mfaRequiredFor(staff.roles)) {
     return { success: false, error: "Two-factor sign-in is required for the super-admin and can't be turned off." };
   }
   if (!CODE_RE.test(code.trim())) return { success: false, error: "Enter the 6-digit code from your app." };
