@@ -11,6 +11,7 @@ import { canOpenOps } from "@/lib/ops-tabs";
 import { logAuditEvent } from "@/lib/audit-log";
 import { isAllowedPushEndpoint, sendAlert, type AlertReport } from "@/lib/notify";
 import { telegramBotUsername, telegramCall, telegramConfigured } from "@/lib/telegram";
+import { STAFF_ROLES } from "@/lib/roles";
 
 /**
  * Alerts (supabase/migrations/20261122010000_ops_alerts.sql): each staff
@@ -150,13 +151,31 @@ export type InAppAlert = {
   read_at: string | null;
   /** Full name of whoever sent it; null for automatic alerts. */
   sender: string | null;
+  /** Who it was addressed to ("Control room", "Food committee", "Reply"). */
+  audience: string | null;
+  /** True when the caller can reply (someone else sent it). */
+  canReply: boolean;
 };
 
-type RawAlert = Omit<InAppAlert, "sender"> & { sender: { full_name: string } | { full_name: string }[] | null };
-const ALERT_COLUMNS = "id, kind, title, body, url, created_at, read_at, sender:profiles!notifications_sent_by_fkey(full_name)";
-function toAlert(r: RawAlert): InAppAlert {
+type RawAlert = Omit<InAppAlert, "sender" | "canReply"> & {
+  sent_by: string | null;
+  sender: { full_name: string } | { full_name: string }[] | null;
+};
+const ALERT_COLUMNS = "id, kind, title, body, url, created_at, read_at, audience, sent_by, sender:profiles!notifications_sent_by_fkey(full_name)";
+function toAlert(r: RawAlert, me: string): InAppAlert {
   const s = Array.isArray(r.sender) ? r.sender[0] : r.sender;
-  return { id: r.id, kind: r.kind, title: r.title, body: r.body, url: r.url, created_at: r.created_at, read_at: r.read_at, sender: s?.full_name ?? null };
+  return {
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    body: r.body,
+    url: r.url,
+    created_at: r.created_at,
+    read_at: r.read_at,
+    sender: s?.full_name ?? null,
+    audience: r.audience,
+    canReply: Boolean(r.sent_by && r.sent_by !== me),
+  };
 }
 
 /**
@@ -179,10 +198,10 @@ export async function getAlertFeed(): Promise<{ success: true; unread: number; r
       .limit(10),
   ]);
   if (countQ.error || recentQ.error) return { success: false, error: "Could not load alerts." };
-  return { success: true, unread: countQ.count ?? 0, recent: ((recentQ.data ?? []) as RawAlert[]).map(toAlert) };
+  return { success: true, unread: countQ.count ?? 0, recent: ((recentQ.data ?? []) as RawAlert[]).map((r) => toAlert(r, caller.userId)) };
 }
 
-const ALERT_KINDS = ["test", "help", "nap", "announcement", "system"] as const;
+const ALERT_KINDS = ["test", "help", "nap", "announcement", "system", "message"] as const;
 const PAGE = 30;
 
 /** The Notifications screen: your alerts, newest first, 30 at a time. */
@@ -198,7 +217,7 @@ export async function getMyNotifications(opts: { unreadOnly?: boolean; kind?: st
   if (opts.before && !Number.isNaN(Date.parse(opts.before))) q = q.lt("created_at", new Date(opts.before).toISOString());
   const { data, error } = await q.order("created_at", { ascending: false }).limit(PAGE + 1);
   if (error) return { success: false, error: "Could not load notifications." };
-  const rows = ((data ?? []) as RawAlert[]).map(toAlert);
+  const rows = ((data ?? []) as RawAlert[]).map((r) => toAlert(r, caller.userId));
   return { success: true, items: rows.slice(0, PAGE), hasMore: rows.length > PAGE };
 }
 
@@ -356,8 +375,6 @@ const sendSchema = z
   })
   .refine((v) => v.target === "everyone" || Boolean(v.id), { message: "Choose who gets it." });
 
-const STAFF_ROLES = ["volunteer", "judge", "admin", "super_admin"];
-
 /**
  * Admins send an alert (announcement or test) to everyone, a committee or
  * one person. It lands in each person's Notifications with the sender's
@@ -385,11 +402,17 @@ export async function sendAdminAlert(input: z.input<typeof sendSchema>): Promise
     const { data } = await admin.from("profiles").select("id").in("role", STAFF_ROLES);
     profileIds = (data ?? []).map((p) => p.id);
   }
+  let audience: string | undefined = target === "everyone" ? "Everyone" : undefined;
+  if (target === "committee") {
+    const { data: c } = await admin.from("committees").select("name").eq("id", id!).maybeSingle();
+    audience = c ? `${c.name} committee` : undefined;
+  }
   const report = await sendAlert({
     kind,
     title,
     body: message || undefined,
     url: "/dashboard/notifications",
+    audience,
     profileIds,
     committeeIds: target === "committee" ? [id!] : undefined,
     toCommitteeGroups: target === "committee" && includeGroup,

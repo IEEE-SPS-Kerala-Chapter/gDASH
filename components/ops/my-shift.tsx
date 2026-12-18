@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Phone } from "lucide-react";
+import Link from "next/link";
+import { MessageSquare, Phone } from "lucide-react";
 import { checkInShift, type CommitteeLead, type MyCommittee, type MyShift as Shift } from "@/app/actions/ops";
 import { Badge, Panel, PrimaryButton, SectionLabel } from "@/components/admin/ui";
 import { POSITION_LABELS, formatIstRange, shiftPhase } from "@/lib/ops-format";
@@ -97,7 +98,16 @@ export function MyShift({ committees, shifts, leads }: { committees: MyCommittee
           )}
         </Panel>
         <Panel className="flex flex-col gap-3 px-5 py-5">
-          <SectionLabel>Your leads</SectionLabel>
+          <div className="flex items-center justify-between gap-2">
+            <SectionLabel>Your leads</SectionLabel>
+            <Link
+              href="/dashboard/notifications?compose=control_room"
+              className="flex items-center gap-1.5 rounded-full bg-ignite-lavender px-3 py-1.5 font-ui text-[13px] font-semibold text-ignite-ink"
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              Message control room
+            </Link>
+          </div>
           {leads.length === 0 ? (
             <p className="m-0 text-[14px] text-ignite-muted">No leads listed yet.</p>
           ) : (

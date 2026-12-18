@@ -13,7 +13,7 @@ import { telegramConfigured, telegramSend, tgEscape } from "@/lib/telegram";
  * Telegram.
  */
 
-export type AlertKind = "test" | "help" | "nap" | "announcement" | "system";
+export type AlertKind = "test" | "help" | "nap" | "announcement" | "system" | "message";
 export type AlertInput = {
   kind: AlertKind;
   title: string;
@@ -22,6 +22,8 @@ export type AlertInput = {
   url?: string;
   profileIds?: string[];
   committeeIds?: string[];
+  /** Never deliver to these (e.g. the sender of a message to their own committee). */
+  excludeProfileIds?: string[];
   /** Also post to the linked Telegram groups of committeeIds. */
   toCommitteeGroups?: boolean;
   /** Also post to the control-room Telegram group. */
@@ -29,6 +31,8 @@ export type AlertInput = {
   /** Also post to the all-volunteers Telegram group. */
   toAllVolunteersGroup?: boolean;
   sentBy?: string | null;
+  /** Who it was addressed to, shown to recipients ("Control room", "Food committee"). */
+  audience?: string;
 };
 export type AlertReport = { people: number; push: number; pushFailed: number; telegram: number; groups: number };
 
@@ -72,12 +76,21 @@ export async function sendAlert(input: AlertInput): Promise<AlertReport> {
     const { data } = await admin.from("committee_members").select("profile_id").in("committee_id", committeeIds);
     for (const r of data ?? []) ids.add(r.profile_id);
   }
+  for (const id of input.excludeProfileIds ?? []) ids.delete(id);
   const people = [...ids];
   report.people = people.length;
 
   if (people.length) {
     await admin.from("notifications").insert(
-      people.map((profile_id) => ({ profile_id, kind: input.kind, title, body, url, sent_by: input.sentBy ?? null })),
+      people.map((profile_id) => ({
+        profile_id,
+        kind: input.kind,
+        title,
+        body,
+        url,
+        sent_by: input.sentBy ?? null,
+        audience: input.audience?.slice(0, 80) ?? null,
+      })),
     );
 
     // Web push, every device of every recipient.
@@ -112,7 +125,12 @@ export async function sendAlert(input: AlertInput): Promise<AlertReport> {
 
   // Telegram: personal chats and groups.
   if (telegramConfigured()) {
-    const html = `<b>${tgEscape(title)}</b>${body ? `\n${tgEscape(body)}` : ""}`;
+    let from = "";
+    if (input.sentBy && UUID.test(input.sentBy)) {
+      const { data: sender } = await admin.from("profiles").select("full_name").eq("id", input.sentBy).maybeSingle();
+      if (sender?.full_name) from = `\n<i>From ${tgEscape(sender.full_name)}${input.audience ? ` → ${tgEscape(input.audience)}` : ""}</i>`;
+    }
+    const html = `<b>${tgEscape(title)}</b>${body ? `\n${tgEscape(body)}` : ""}${from}`;
     if (people.length) {
       const { data: links } = await admin.from("telegram_links").select("chat_id").in("profile_id", people);
       for (const l of links ?? []) if ((await telegramSend(l.chat_id, html)).ok) report.telegram++;

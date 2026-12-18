@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { getMyNotifications, markAlertsRead, markAllAlertsRead, type InAppAlert } from "@/app/actions/alerts";
-import { Badge, Panel, SecondaryButton, SegmentedToggle, Select } from "@/components/admin/ui";
+import { Badge, Panel, PrimaryButton, SecondaryButton, SegmentedToggle, Select } from "@/components/admin/ui";
 import { ALERTS_CHANGED } from "@/components/ops/notification-bell";
+import { MessageComposer, type ComposeTarget } from "@/components/ops/message-composer";
 import { formatIstDateTime } from "@/lib/ops-format";
 import { cn } from "@/lib/utils";
 
 const KIND_LABELS: Record<string, string> = {
+  message: "Message",
   announcement: "Announcement",
   system: "Update",
   help: "Help request",
@@ -17,6 +19,7 @@ const KIND_LABELS: Record<string, string> = {
   test: "Test",
 };
 const KIND_VARIANT: Record<string, "neutral" | "warn" | "success" | "danger"> = {
+  message: "warn",
   announcement: "success",
   system: "neutral",
   help: "danger",
@@ -34,8 +37,20 @@ function timeAgo(iso: string, now: number): string {
   return formatIstDateTime(iso);
 }
 
-export function NotificationsList({ initialItems, initialHasMore }: { initialItems: InAppAlert[]; initialHasMore: boolean }) {
+export function NotificationsList({
+  initialItems,
+  initialHasMore,
+  committees,
+  initialCompose,
+}: {
+  initialItems: InAppAlert[];
+  initialHasMore: boolean;
+  /** Committees the person may message (their own). */
+  committees: { id: string; name: string }[];
+  initialCompose?: ComposeTarget | null;
+}) {
   const router = useRouter();
+  const [compose, setCompose] = useState<ComposeTarget | null>(initialCompose ?? null);
   const [items, setItems] = useState(initialItems);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [show, setShow] = useState<"all" | "unread">("all");
@@ -115,7 +130,22 @@ export function NotificationsList({ initialItems, initialHasMore }: { initialIte
         <SecondaryButton type="button" onClick={markAll} disabled={!anyUnread}>
           Mark all as read
         </SecondaryButton>
+        <PrimaryButton type="button" onClick={() => setCompose({ mode: "new" })} className="!w-auto !px-5 !py-2.5 !text-[14px]">
+          New message
+        </PrimaryButton>
       </div>
+
+      {compose && (
+        <MessageComposer
+          key={compose.mode === "reply" ? compose.replyTo : "new"}
+          target={compose}
+          committees={committees}
+          onDone={() => {
+            setCompose(null);
+            void load(true);
+          }}
+        />
+      )}
 
       {items.length === 0 ? (
         <Panel className="px-6 py-10 text-center">
@@ -124,17 +154,16 @@ export function NotificationsList({ initialItems, initialHasMore }: { initialIte
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {items.map((a) => (
-            <li key={a.id}>
-              <button
-                type="button"
-                onClick={() => open(a)}
-                className={cn(
-                  "flex w-full flex-col gap-1.5 rounded-[16px] border px-4 py-3.5 text-left transition-colors",
-                  a.read_at
-                    ? "border-ignite-edge/[0.07] bg-ignite-surface hover:bg-ignite-lavender/40"
-                    : "border-ignite-magenta/40 bg-ignite-lavender/60 hover:bg-ignite-lavender",
-                )}
-              >
+            <li
+              key={a.id}
+              className={cn(
+                "flex flex-col gap-2 rounded-[16px] border px-4 py-3.5 transition-colors sm:flex-row sm:items-start",
+                a.read_at
+                  ? "border-ignite-edge/[0.07] bg-ignite-surface hover:bg-ignite-lavender/40"
+                  : "border-ignite-magenta/40 bg-ignite-lavender/60 hover:bg-ignite-lavender",
+              )}
+            >
+              <button type="button" onClick={() => open(a)} className="flex min-w-0 flex-1 flex-col gap-1.5 text-left">
                 <div className="flex flex-wrap items-center gap-2">
                   {!a.read_at && <span className="h-2 w-2 flex-none rounded-full bg-ignite-magenta" aria-label="Unread" />}
                   <Badge variant={KIND_VARIANT[a.kind] ?? "neutral"}>{KIND_LABELS[a.kind] ?? a.kind}</Badge>
@@ -145,9 +174,21 @@ export function NotificationsList({ initialItems, initialHasMore }: { initialIte
                 <span className={cn("font-ui text-[15px] text-ignite-ink", !a.read_at && "font-bold")}>{a.title}</span>
                 {a.body && <span className="whitespace-pre-line font-ui text-[14px] text-ignite-ink-soft">{a.body}</span>}
                 <span className="font-ui text-[12px] text-ignite-muted">
-                  {a.sender ? `From ${a.sender}` : "From gdash"} · {formatIstDateTime(a.created_at)}
+                  {a.sender ? `From ${a.sender}` : "From gdash"}
+                  {a.audience ? ` → ${a.audience}` : ""} · {formatIstDateTime(a.created_at)}
                 </span>
               </button>
+              {a.canReply && (
+                <SecondaryButton
+                  type="button"
+                  onClick={() => {
+                    setCompose({ mode: "reply", replyTo: a.id, sender: a.sender ?? "the sender", title: a.title });
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                >
+                  Reply
+                </SecondaryButton>
+              )}
             </li>
           ))}
         </ul>
