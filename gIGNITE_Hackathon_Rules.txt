@@ -1,0 +1,162 @@
+        
+
+gIGNITE – Fueling India's AI Future
+Hackathon Rules & Guidelines
+10th & 11th October 2026 (Saturday & Sunday) | Hosted at FISAT, Angamaly
+Event Overview
+Organized by
+Gadgeon Smart Systems Pvt. Ltd., as part of its 15th Anniversary celebrations
+In Collaboration with
+IEEE Signal Processing Society (SPS) Kerala Chapter
+Host Institution
+Federal Institute of Science and Technology (FISAT), Angamaly
+Final Round
+24-Hour Offline AI Hackathon
+Dates
+10th & 11th October 2026
+Eligibility
+Students from professional colleges across Kerala
+Final Round Participation
+Up to 20 shortlisted teams, ~100 participants
+
+Hackathon Structure
+Stage 1 – Virtual Shortlisting Round
+	•	Open to up to 100 teams
+	•	Online submission and evaluation of proposals/prototypes
+	•	Up to 20 teams shortlisted to advance to the Grand Finale
+Stage 2 – Offline Grand Finale
+	•	24-hour continuous, in-person hackathon hosted at FISAT
+	•	Continuous evaluation throughout the hackathon by mentors
+	•	Access to industry mentors and technical experts
+	•	Final presentations and jury evaluation
+	•	Awards and recognition for winning teams
+Confirmed AI Themes
+Participants will identify problems and build AI-based solutions within one of the following theme areas, rather than being restricted to fixed problem statements:
+	•	AI for Healthcare
+	•	AI for Mobility & Transportation
+	•	AI for Disaster Management
+	•	AI for Smart Cities
+	•	Open Innovation Track
+General Rules
+Team Formation & Eligibility
+	•	Teams may consist of 1 to 5 members.
+	•	The team leader must complete the online registration form and provide details of all members.
+	•	Students may participate only as part of a team, not individually, at Stage 2.
+	•	We encourage multidisciplinary teams.
+	•	Open to students from professional colleges across Kerala; sign up as a team or as an individual looking to join one.
+	•	Teams must be made up exclusively of participants who are not organizers, volunteers, judges, sponsors, or otherwise in a privileged position at the event.
+	•	No discrimination on the basis of race, religion, national origin, colour, sex, gender identity, sexual orientation, social class, economic status, disability, or age.
+	•	Registration fee, if any, is non-refundable.
+Originality & Code Ownership
+	•	All work presented at the Grand Finale must be created during the 24-hour hackathon window.
+	•	Teams may use an idea they had before the event, and may build on an existing idea, but must not reuse pre-written code.
+	•	The use of pre-existing code or projects is not allowed, except for open-source libraries or frameworks.
+	•	Building on a project the team worked on earlier is allowed only if no old code is reused; the README must clearly state what was done before vs. during the hackathon.
+	•	All code developed must be the team's original work. Use of another party's code or assets without proper permission or licensing is prohibited.
+	•	Adding new features to an existing project is allowed — judges will evaluate only the functionality built during the hackathon.
+	•	Organizers may conduct code/commit-timestamp validation to confirm the project was built within the given time frame.
+Participation & Conduct
+	•	At least one member of each team must be physically present at the allocated area during the Grand Finale.
+	•	Teams are encouraged to seek advice and support from mentors, organizers, volunteers, and sponsors.
+	•	Cross-team collaboration is not allowed during the competition.
+	•	Teams must stop working once time is up; commit timestamps will be checked.
+	•	Participants must follow a Code of Conduct that promotes inclusivity, respect, and professionalism. Harassment, discrimination, or inappropriate behaviour will not be tolerated.
+	•	Any form of cheating, plagiarism, or unfair practice will result in immediate disqualification.
+	•	Organizers reserve the right to disqualify a team at their discretion for breach of these rules or the Code of Conduct.
+	•	There will be no TA/DA provided to participants attending the hackathon.
+Submission Requirements
+	•	Projects must align with one of the five confirmed hackathon themes.
+	•	Each team must submit a project description, source code, and presentation/prototype by the designated deadline.
+	•	Teams should check in on the submission platform (e.g., GitHub) and register their information in the README of their team repository.
+	•	Late submissions may result in penalties or disqualification.
+	•	Each team will present their prototype to the judging panel, demonstrating functionality and any unique or innovative aspects.
+Intellectual Property & Media
+	•	Participants retain full ownership of the intellectual property rights to their projects.
+	•	Organizers may request teams to share code or project details for promotional or showcase purposes.
+	•	Participants may be required to consent to the use of photographs, videos, or project details for promotional or media purposes.
+	•	Teams are encouraged, but not required, to open-source their code after the event.
+Prizes, Disputes & Liability
+	•	Winning teams will be recognised with prizes/awards as communicated by the organizers (may include cash, mentorship, or incubation opportunities).
+	•	There will be three prizes overall (First, Second, and Third); there are no separate theme-wise prizes.
+	•	The decision of the judging panel is final.
+	•	Any disputes will be resolved through the organizers' arbitration process, whose decision will be final.
+	•	Organizers and sponsors hold no liability for damages, losses, or injuries during the event; participants are responsible for their own safety and equipment.
+	•	Organizers reserve the right to modify these rules, the event format, or prizes at any time; changes will be communicated clearly and promptly.
+	•	If any rule is unclear, or you are unsure whether something is permitted, please contact the organizers for clarification.
+
+Evaluation Framework
+The following evaluation parameters, scoring methodology, shortlisting criteria, and final judging criteria are jointly defined by Gadgeon Smart Systems and IEEE Signal Processing Society (SPS) Kerala Chapter, and apply across both stages of gIGNITE.
+1. Evaluation Parameters
+All submissions, at both the shortlisting round and the Grand Finale, will be assessed against the following core parameters:
+Parameter
+What is assessed
+Problem Relevance
+How well the solution addresses a genuine, well-articulated problem within the chosen AI theme.
+Technical Implementation
+Depth and difficulty of the AI/ML techniques used; correctness and robustness of the implementation.
+Innovation & Creativity
+Originality of the approach, novel use of technology, or a creative angle on a known problem.
+Feasibility & Scalability
+Practicality of real-world deployment and potential to scale beyond the prototype.
+User Experience & Design
+Usability, interface design, and overall experience of interacting with the solution.
+Completion & Functionality
+Whether the prototype works as demonstrated and how much of the intended scope was achieved.
+Team Learning & Growth
+Evidence that the team stretched their skills or explored unfamiliar tools/technologies.
+Presentation & Communication
+Clarity of the pitch/demo and the team's ability to explain the problem, solution, and impact.
+
+2. Scoring Methodology
+	•	Each parameter will be scored on a scale of 1 to 10 by every evaluator/judge on the panel.
+	•	Parameters are weighted according to the stage of the competition (see weightage table below).
+	•	A team's final score is the weighted average of the panel's individual scores.
+	•	Judges will score independently before scores are consolidated, to avoid anchoring bias.
+	•	In the event of a tie, the panel will jointly reassess the tied teams against the Innovation & Technical Implementation parameters to arrive at a final ranking.
+	•	All scoring decisions and the final ranking made by the judging panel are final and binding.
+
+Parameter
+Weight – Stage 1
+Weight – Grand Finale
+Problem Relevance
+20%
+10%
+Technical Implementation
+25%
+25%
+Innovation & Creativity
+25%
+20%
+Feasibility & Scalability
+15%
+10%
+User Experience & Design
+—
+10%
+Completion & Functionality
+15%
+15%
+Team Learning & Growth
+—
+5%
+Presentation & Communication
+—
+5%
+Note: Weightages are proposed defaults and remain subject to joint sign-off by Gadgeon and IEEE SPS Kerala Chapter prior to Stage 1 launch.
+
+3. Shortlisting Criteria (Stage 1 → Grand Finale)
+	•	All teams must submit a complete Stage 1 entry problem statement, proposed AI approach, and any supporting material  by the announced deadline. No prototype is needed
+	•	Entries are first screened for eligibility and compliance (team composition, theme alignment, originality, completeness of submission).
+	•	Compliant entries are scored by the evaluation panel using the Stage 1 weighted parameters above.
+	•	The top-ranked teams by weighted score of 20 teams, are shortlisted for the offline Grand Final.
+	•	Organizers may apply a reasonable distribution across the five themes when shortlisting, subject to overall quality of submissions.
+	•	Shortlisted teams will be notified with confirmation of their participation slot for 10th–11th October 2026.
+	•	The shortlisting decision of the evaluation panel is final.
+4. Final Judging Criteria (Grand Finale)
+	•	Continuous evaluation: mentors and technical experts will informally track team progress throughout the 24-hour hackathon.
+	•	Final presentation: each team presents a live demo/prototype and pitch to the jury within the allotted time slot.
+	•	Judging is based on the full set of evaluation parameters (Section 1) using the Grand Finale weightages (Section 2).
+	•	Judges evaluate what was demonstrably built during the 24-hour window; prior work only counts if clearly declared and excluded from scoring.
+	•	Reproduction/verification: organizers may verify that the demo matches the actual submitted code/prototype.
+	•	Final rankings and prize allocation (First, Second, Third) are determined by the jury based on total weighted score; there are no separate theme-wise prizes.
+	•	The decision of the judging panel is final and not open to appeal.

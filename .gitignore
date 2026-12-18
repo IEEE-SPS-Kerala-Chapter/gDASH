@@ -40,3 +40,5 @@ client-docs/
 # Super-admin bootstrap script — deliberately not source-controlled, see
 # its own header comment for why.
 scripts/seed-super-admin.mjs
+
+*.md
