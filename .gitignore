@@ -42,3 +42,9 @@ client-docs/
 scripts/seed-super-admin.mjs
 
 *.md
+
+# Local event files, kept out of the repo: personal data (names, colleges)
+# and large media.
+/CA Details.csv
+/College List to Gregory.xlsx
+/goodies-gignite/
