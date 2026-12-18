@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { logAuditEvent } from "@/lib/audit-log";
-
-const STAFF_ROLES = ["admin", "judge", "volunteer", "super_admin"];
+import { STAFF_ROLES } from "@/lib/roles";
 
 /**
  * Return address for staff "Sign in with Google" (startStaffGoogleSignIn in

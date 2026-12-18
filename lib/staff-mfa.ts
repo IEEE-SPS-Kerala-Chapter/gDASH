@@ -3,15 +3,15 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 /**
  * Staff 2FA helpers. A password-only staff session is "aal1"; after the
  * authenticator-app code it's "aal2". 2FA is optional except for the
- * super-admin: someone with an authenticator app must enter its code, and
- * someone without one gets in with the password — the same rule the
- * database applies (staff_mfa_ok() in
- * supabase/migrations/20261022000000_optional_staff_mfa.sql), mirrored in
+ * super-admin and Finance Members: someone with an authenticator app must
+ * enter its code, and someone without one gets in with the password — the
+ * same rule the database applies (staff_mfa_ok(), last changed in
+ * supabase/migrations/20261218000000_finance.sql), mirrored in
  * the server checks (getCallerRole, getMyProfile, the dashboard layout).
  */
 
 /** Roles that must use 2FA; everyone else may choose. */
-export const MFA_REQUIRED_ROLES: readonly string[] = ["super_admin"];
+export const MFA_REQUIRED_ROLES: readonly string[] = ["super_admin", "finance"];
 
 export type MfaState = {
   /** Has a confirmed authenticator app. */

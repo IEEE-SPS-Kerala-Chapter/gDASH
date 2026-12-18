@@ -1229,7 +1229,7 @@ export async function resetStaffMfa(userId: string): Promise<{ success: true } |
   return { success: true };
 }
 
-const STAFF_ROLES = ["admin", "judge", "volunteer"] as const;
+const STAFF_ROLES = ["admin", "judge", "volunteer", "finance"] as const;
 const STAFF_EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 type CreateStaffResult = { success: true; account: StaffAccount } | { success: false; error: string };

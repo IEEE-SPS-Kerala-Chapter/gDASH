@@ -9,15 +9,22 @@ import { cn } from "@/lib/utils";
  * pairs (the visibility rules stay on the server, in lib/ops-tabs.ts).
  * Scrolls sideways on phones instead of wrapping.
  */
-export function OpsTabBar({ tabs }: { tabs: { href: string; label: string }[] }) {
+export function OpsTabBar({
+  tabs,
+  label = "Operations",
+}: {
+  /** `exact`: only active on that path itself (for an index tab like "Overview"). */
+  tabs: { href: string; label: string; exact?: boolean }[];
+  label?: string;
+}) {
   const pathname = usePathname();
   return (
     <nav
-      aria-label="Operations"
+      aria-label={label}
       className="-mx-1 flex gap-1.5 overflow-x-auto border-b border-ignite-edge/[0.08] px-1 pb-2"
     >
       {tabs.map((tab) => {
-        const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
+        const active = pathname === tab.href || (!tab.exact && pathname.startsWith(`${tab.href}/`));
         return (
           <Link
             key={tab.href}

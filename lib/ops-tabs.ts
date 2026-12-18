@@ -23,11 +23,13 @@ export type OpsTab = {
   show: (ctx: OpsContext) => boolean;
 };
 
-const STAFF_ROLES = ["volunteer", "judge", "admin", "super_admin"];
+const STAFF_ROLES = ["volunteer", "judge", "admin", "super_admin", "finance"];
 const SCANNER_ROLES = ["volunteer", "admin", "super_admin"];
 
 export const OPS_TABS: OpsTab[] = [
   { key: "my-shift", href: "/dashboard/ops/my-shift", label: "My shift", show: (c) => STAFF_ROLES.includes(c.role) },
+  // Requests and bills for any staff member (Finance → see lib/finance-tabs.ts).
+  { key: "claims", href: "/dashboard/ops/claims", label: "My claims", show: (c) => STAFF_ROLES.includes(c.role) },
   { key: "scan", href: "/dashboard/ops/scan", label: "Scan", show: (c) => SCANNER_ROLES.includes(c.role) },
   { key: "attendance", href: "/dashboard/ops/attendance", label: "Attendance", show: (c) => SCANNER_ROLES.includes(c.role) },
   { key: "check-in-setup", href: "/dashboard/ops/check-in-setup", label: "Check-in setup", show: (c) => isAdminLevelRole(c.role) },

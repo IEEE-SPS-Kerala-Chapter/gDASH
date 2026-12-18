@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logAuditEvent } from "@/lib/audit-log";
 import { hasVerifiedTotp, MFA_REQUIRED_ROLES } from "@/lib/staff-mfa";
 import { LOCKED_MESSAGE, clientIp, minutesUntil, recordStaffAttempt, staffLockStatus } from "@/lib/staff-lockout";
+import { STAFF_ROLES } from "@/lib/roles";
 
 /**
  * Staff 2FA with an authenticator app (Supabase MFA, TOTP). A password-only
@@ -22,7 +23,6 @@ import { LOCKED_MESSAGE, clientIp, minutesUntil, recordStaffAttempt, staffLockSt
  * to setting up a new one — it never signs anyone in by itself.
  */
 
-const STAFF_ROLES = ["admin", "judge", "volunteer", "super_admin"];
 const CODE_RE = /^\d{6}$/;
 // No 0/O, 1/I/L — easy to read back from paper.
 const BACKUP_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";

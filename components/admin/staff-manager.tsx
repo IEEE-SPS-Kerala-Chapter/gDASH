@@ -152,6 +152,7 @@ export function StaffManager({
               <Select value={role} onChange={(e) => setRole(e.target.value)}>
                 <option value="judge">Judge</option>
                 <option value="volunteer">Volunteer</option>
+                <option value="finance">Finance Member</option>
                 <option value="admin">Admin</option>
               </Select>
             </Field>

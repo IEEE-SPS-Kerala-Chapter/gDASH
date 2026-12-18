@@ -3,8 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { GradientText, HeroShell, LogoHeaderBar } from "@/components/admin/ui";
 import { TwoFactor } from "@/components/admin/two-factor";
 import { getMfaState, hasVerifiedTotp, MFA_REQUIRED_ROLES, mfaSatisfied } from "@/lib/staff-mfa";
-
-const STAFF_ROLES = ["admin", "judge", "volunteer", "super_admin"];
+import { STAFF_ROLES } from "@/lib/roles";
 
 // After the password: enter the authenticator-app code, or — with no app
 // yet — choose whether to set one up (the super-admin must). Same order of

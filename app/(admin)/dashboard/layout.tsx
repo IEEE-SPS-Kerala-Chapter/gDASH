@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardShell } from "@/components/admin/dashboard-shell";
 import { getMfaState, mfaSatisfied } from "@/lib/staff-mfa";
+import { isStaffRole } from "@/lib/roles";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
@@ -22,7 +23,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // RLS is the real backstop (staff-only SELECT policies on teams/team_members/
   // registrations) — this redirect is just so a non-staff account sees a clean
   // bounce instead of an empty/broken dashboard.
-  if (!profile || !["admin", "judge", "volunteer", "super_admin"].includes(profile.role)) {
+  if (!profile || !isStaffRole(profile.role)) {
     redirect("/");
   }
 

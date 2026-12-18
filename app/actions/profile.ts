@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getMfaState, mfaSatisfied } from "@/lib/staff-mfa";
 
 export type MyProfile = {
-  role: "super_admin" | "admin" | "judge" | "volunteer" | string;
+  role: "super_admin" | "admin" | "judge" | "volunteer" | "finance" | string;
   fullName: string;
   mustResetPassword: boolean;
 };
