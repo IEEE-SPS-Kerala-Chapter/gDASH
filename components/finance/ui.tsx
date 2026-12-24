@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge, Spinner } from "@/components/admin/ui";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { STATUS_SETS, formatDate, formatDateTime, formatINR, paiseToRupeesInput, rupeesToPaise, usedPercent, type StatusSet } from "@/lib/finance";
+import { STATUS_SETS, formatDate, formatDateTime, formatINR, formatINRShort, paiseToRupeesInput, rupeesToPaise, usedPercent, type StatusSet } from "@/lib/finance";
 
 /** Shared bits of the Finance screens. */
 
@@ -156,6 +156,20 @@ export function MoneyInput({
  * How much of a budget is used: spent (solid) and committed (lighter),
  * against the budget. Past 100% the bar turns red.
  */
+/** Where a budget stands: decides the bar colour and the label next to it. */
+export function budgetState(budgetPaise: number, usedPaise: number): "over" | "near" | "ok" | "unused" {
+  if (usedPaise > budgetPaise) return "over";
+  if (usedPaise === 0) return "unused";
+  return usedPercent(usedPaise, budgetPaise) >= 80 ? "near" : "ok";
+}
+
+const BAR_FILL = { over: "bg-ignite-danger", near: "bg-ignite-warn", ok: "bg-ignite-success", unused: "bg-ignite-success" } as const;
+const BAR_HATCH = { over: "text-ignite-danger", near: "text-ignite-warn", ok: "text-ignite-success", unused: "text-ignite-success" } as const;
+
+/**
+ * Spent is a solid fill, committed (approved, not yet spent) is hatched in the
+ * same colour, the rest of the track is what's left. A tick marks 80%.
+ */
 export function BudgetBar({
   budgetPaise,
   spentPaise,
@@ -169,22 +183,118 @@ export function BudgetBar({
 }) {
   const used = spentPaise + committedPaise;
   const pct = usedPercent(used, budgetPaise);
-  const over = used > budgetPaise;
+  const state = budgetState(budgetPaise, used);
   const spentW = budgetPaise > 0 ? Math.min(100, (spentPaise / budgetPaise) * 100) : spentPaise > 0 ? 100 : 0;
   const commW = budgetPaise > 0 ? Math.min(100 - spentW, (committedPaise / budgetPaise) * 100) : 0;
   return (
     <div
-      className={cn("h-2 w-full overflow-hidden rounded-full bg-ignite-lavender", className)}
+      className={cn("relative h-2.5 w-full overflow-hidden rounded-full bg-ignite-lavender ring-1 ring-inset ring-ignite-edge/[0.10]", className)}
       role="meter"
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.min(pct, 100)}
       aria-label={`${pct}% of the budget used`}
     >
-      <div className="flex h-full">
-        <div className={cn("h-full", over ? "bg-ignite-danger" : pct >= 80 ? "bg-ignite-warn" : "bg-ignite-success")} style={{ width: `${spentW}%` }} />
-        <div className={cn("h-full opacity-40", over ? "bg-ignite-danger" : pct >= 80 ? "bg-ignite-warn" : "bg-ignite-success")} style={{ width: `${commW}%` }} />
+      <div className="flex h-full gap-[2px]">
+        {spentW > 0 && <div className={cn("h-full rounded-full", BAR_FILL[state])} style={{ width: `${spentW}%` }} />}
+        {commW > 0 && (
+          <div
+            className={cn("h-full rounded-full", BAR_HATCH[state])}
+            style={{
+              width: `${commW}%`,
+              backgroundImage: "repeating-linear-gradient(135deg, currentColor 0 3px, transparent 3px 6px)",
+              boxShadow: "inset 0 0 0 1px currentColor",
+            }}
+          />
+        )}
       </div>
+      <div aria-hidden className="absolute inset-y-0 left-[80%] w-px bg-ignite-edge/30" />
+    </div>
+  );
+}
+
+/** Legend for BudgetBar. */
+export function BudgetLegend() {
+  const sw = "inline-block h-2.5 w-4 rounded-full";
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-ui text-[12px] text-ignite-muted">
+      <span className="inline-flex items-center gap-1.5"><span className={cn(sw, "bg-ignite-success")} /> Spent</span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className={cn(sw, "text-ignite-success")} style={{ backgroundImage: "repeating-linear-gradient(135deg, currentColor 0 3px, transparent 3px 6px)", boxShadow: "inset 0 0 0 1px currentColor" }} /> Committed
+      </span>
+      <span className="inline-flex items-center gap-1.5"><span className={cn(sw, "bg-ignite-lavender ring-1 ring-inset ring-ignite-edge/[0.10]")} /> Available</span>
+      <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-px bg-ignite-edge/40" /> 80% mark</span>
+      <span>Bar turns amber from 80% used, red over budget.</span>
+    </div>
+  );
+}
+
+const STATE_LABEL = {
+  over: { text: "Over budget", cls: "bg-ignite-danger/10 text-ignite-danger", icon: "▲" },
+  near: { text: "Near limit", cls: "bg-ignite-warn/10 text-ignite-warn", icon: "●" },
+  ok: { text: "On track", cls: "bg-ignite-success/10 text-ignite-success", icon: "✓" },
+  unused: { text: "Not used yet", cls: "bg-ignite-lavender text-ignite-muted", icon: "○" },
+} as const;
+
+/** One card per category: name, share of the total, % used, status, bar and figures. */
+export function CategoryBudgets({
+  categories,
+  totalBudgetPaise,
+}: {
+  categories: { id: string; name: string; budget: number; committed: number; actual: number; available: number }[];
+  totalBudgetPaise: number;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      <BudgetLegend />
+      <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 md:grid-cols-2">
+        {categories.map((c) => {
+          const used = c.actual + c.committed;
+          const state = budgetState(c.budget, used);
+          const label = STATE_LABEL[state];
+          const share = totalBudgetPaise > 0 ? Math.round((c.budget / totalBudgetPaise) * 1000) / 10 : 0;
+          return (
+            <li
+              key={c.id}
+              className={cn(
+                "flex flex-col gap-2.5 rounded-2xl border border-l-4 bg-ignite-surface px-4 py-3",
+                state === "over" ? "border-ignite-danger/30 border-l-ignite-danger" : state === "near" ? "border-ignite-warn/30 border-l-ignite-warn" : state === "ok" ? "border-ignite-edge/[0.08] border-l-ignite-success" : "border-ignite-edge/[0.08] border-l-ignite-edge/20"
+              )}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-col">
+                  <span className="truncate font-display text-[15px] font-bold text-ignite-ink">{c.name}</span>
+                  <span className="font-ui text-[12px] text-ignite-muted">{share}% of the total budget</span>
+                </div>
+                <div className="flex flex-none flex-col items-end gap-1">
+                  <span className="font-display text-[20px] font-bold leading-none tabular-nums text-ignite-ink">{usedPercent(used, c.budget)}%</span>
+                  <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-ui text-[11px] font-bold", label.cls)}>
+                    <span aria-hidden>{label.icon}</span> {label.text}
+                  </span>
+                </div>
+              </div>
+              <BudgetBar budgetPaise={c.budget} spentPaise={c.actual} committedPaise={c.committed} />
+              <dl className="m-0 grid grid-cols-4 gap-2 font-ui text-[12px]">
+                {(
+                  [
+                    ["Budget", c.budget],
+                    ["Spent", c.actual],
+                    ["Committed", c.committed],
+                    ["Available", c.available],
+                  ] as const
+                ).map(([k, val]) => (
+                  <div key={k} className="flex min-w-0 flex-col">
+                    <dt className="text-ignite-muted">{k}</dt>
+                    <dd className={cn("m-0 truncate font-semibold tabular-nums", k === "Available" && val < 0 ? "text-ignite-danger" : "text-ignite-ink")} title={formatINR(val)}>
+                      {formatINRShort(val)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Plus } from "lucide-react";
 import type { DashboardData } from "@/app/actions/finance-reports";
-import { BudgetBar, EmptyState, Money, Notice, RowLink, Section, Stat, StatusBadge, Table, Td, When } from "@/components/finance/ui";
+import { BudgetBar, CategoryBudgets, EmptyState, Money, Notice, RowLink, Section, Stat, StatusBadge, Table, Td, When } from "@/components/finance/ui";
 import { auditLabel, advanceRef, billRef, entryRef, formatINR, formatINRShort, instructionRef, usedPercent } from "@/lib/finance";
 
 /** Finance → Overview: what each person needs to see first, by their access. */
@@ -42,19 +42,7 @@ export function FinanceDashboard({ data }: { data: DashboardData }) {
             />
           </div>
           <BudgetBar budgetPaise={budget.budget} spentPaise={budget.actual} committedPaise={budget.committed} />
-          <div className="flex flex-col gap-2">
-            {budget.categories.map((c) => (
-              <div key={c.id} className="flex flex-col gap-1">
-                <div className="flex items-baseline justify-between gap-3 font-ui text-[13px]">
-                  <span className="truncate font-semibold text-ignite-ink">{c.name}</span>
-                  <span className="flex-none tabular-nums text-ignite-muted">
-                    {formatINRShort(c.actual + c.committed)} of {formatINRShort(c.budget)}
-                  </span>
-                </div>
-                <BudgetBar budgetPaise={c.budget} spentPaise={c.actual} committedPaise={c.committed} className="h-1.5" />
-              </div>
-            ))}
-          </div>
+          <CategoryBudgets categories={budget.categories} totalBudgetPaise={budget.budget} />
           <Link href="/dashboard/finance/budget" className="inline-flex items-center gap-1 self-start font-ui text-[13px] font-semibold text-ignite-magenta">
             Full budget <ArrowRight className="h-3.5 w-3.5" />
           </Link>
