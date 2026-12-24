@@ -4,7 +4,6 @@ export const ROLE_LABELS: Record<string, string> = {
   admin: "Admin",
   judge: "Judge",
   volunteer: "Volunteer",
-  finance: "Finance Member",
 };
 
 export function roleLabel(role: string): string {
@@ -12,17 +11,17 @@ export function roleLabel(role: string): string {
 }
 
 /** Display order when a person holds several roles. */
-const ROLE_ORDER = ["super_admin", "admin", "finance", "judge", "volunteer"];
+const ROLE_ORDER = ["super_admin", "admin", "judge", "volunteer"];
 
 export function sortRoles(roles: readonly string[]): string[] {
   return [...roles].sort((a, b) => ROLE_ORDER.indexOf(a) - ROLE_ORDER.indexOf(b));
 }
 
 /** Roles the super-admin can give to a staff account (never super_admin). */
-export const ASSIGNABLE_ROLES = ["admin", "judge", "volunteer", "finance"] as const;
+export const ASSIGNABLE_ROLES = ["admin", "judge", "volunteer"] as const;
 
 /** Every role that signs in to the staff dashboard. */
-export const STAFF_ROLES: readonly string[] = ["admin", "judge", "volunteer", "super_admin", "finance"];
+export const STAFF_ROLES: readonly string[] = ["admin", "judge", "volunteer", "super_admin"];
 
 export function isStaffRole(role: string | null | undefined): boolean {
   return Boolean(role && STAFF_ROLES.includes(role));
@@ -35,12 +34,6 @@ export function isAdminLevelRole(role: string): boolean {
   return ADMIN_LEVEL_ROLES.includes(role);
 }
 
-/**
- * Roles that get the Finance area (budget, bills, payments). Mirrors
- * is_finance() in supabase/migrations/20261218000000_finance.sql.
- */
-export const FINANCE_ROLES: readonly string[] = ["finance", "admin", "super_admin"];
-
-export function isFinanceRole(role: string | null | undefined): boolean {
-  return Boolean(role && FINANCE_ROLES.includes(role));
-}
+// Finance is not a role: access to it is granted per person (fin_access,
+// plus the Budget Owner set in Finance → Settings). See lib/finance.ts and
+// supabase/migrations/20261224000000_finance_srs.sql.

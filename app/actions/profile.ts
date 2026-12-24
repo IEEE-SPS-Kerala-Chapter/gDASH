@@ -9,7 +9,7 @@ import { isStaffRole, roleLabel } from "@/lib/roles";
 
 export type MyProfile = {
   /** The role they are acting as now. */
-  role: "super_admin" | "admin" | "judge" | "volunteer" | "finance" | string;
+  role: "super_admin" | "admin" | "judge" | "volunteer" | string;
   /** Every role they hold; more than one means they can switch. */
   roles: string[];
   fullName: string;

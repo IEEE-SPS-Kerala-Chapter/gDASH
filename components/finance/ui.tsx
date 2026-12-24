@@ -3,13 +3,97 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge, Spinner } from "@/components/admin/ui";
 import { cn } from "@/lib/utils";
-import { EXPENSE_STATUS, formatINR, paiseToRupeesInput, rupeesToPaise, usedPercent, type ExpenseStatus } from "@/lib/finance";
+import Link from "next/link";
+import { STATUS_SETS, formatDate, formatDateTime, formatINR, paiseToRupeesInput, rupeesToPaise, usedPercent, type StatusSet } from "@/lib/finance";
 
-/** Shared bits of the Finance screens and Operations → My claims. */
+/** Shared bits of the Finance screens. */
 
-export function StatusBadge({ status }: { status: ExpenseStatus }) {
-  const meta = EXPENSE_STATUS[status];
+export function StatusBadge({ set, status }: { set: StatusSet; status: string | null | undefined }) {
+  if (!status) return null;
+  const meta = STATUS_SETS[set][status];
   return <Badge variant={meta?.variant ?? "neutral"}>{meta?.label ?? status}</Badge>;
+}
+
+/** A titled block inside a detail page. */
+export function Section({ title, actions, children, className }: { title: string; actions?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={cn("flex flex-col gap-3 rounded-[20px] border border-ignite-edge/[0.07] bg-ignite-surface p-4 shadow-[0_1px_6px_rgba(0,0,0,0.06)] sm:p-5", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="m-0 font-display text-[17px] font-bold text-ignite-ink">{title}</h2>
+        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Label/value pairs in a responsive grid. */
+export function Facts({ items }: { items: [string, ReactNode][] }) {
+  return (
+    <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
+      {items
+        .filter(([, v]) => v !== null && v !== undefined && v !== "")
+        .map(([k, v]) => (
+          <div key={k} className="flex min-w-0 flex-col gap-0.5">
+            <dt className="font-ui text-[11px] font-bold uppercase tracking-[0.1em] text-ignite-muted">{k}</dt>
+            <dd className="m-0 break-words font-ui text-[14px] text-ignite-ink">{v}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+/** A plain table that scrolls sideways on phones. */
+export function Table({ head, children, empty }: { head: ReactNode[]; children: ReactNode; empty?: ReactNode }) {
+  return (
+    <div className="-mx-1 overflow-x-auto px-1">
+      <table className="w-full min-w-[640px] border-collapse font-ui text-[13px]">
+        <thead>
+          <tr className="border-b border-ignite-edge/[0.1] text-left">
+            {head.map((h, i) => (
+              <th key={i} className="whitespace-nowrap px-2 py-2 font-ui text-[11px] font-bold uppercase tracking-[0.08em] text-ignite-muted">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+      {empty}
+    </div>
+  );
+}
+
+export function Td({ children, className, right }: { children?: ReactNode; className?: string; right?: boolean }) {
+  return <td className={cn("border-b border-ignite-edge/[0.06] px-2 py-2.5 align-top text-ignite-ink", right && "text-right tabular-nums", className)}>{children}</td>;
+}
+
+export function RowLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="font-semibold text-ignite-magenta underline-offset-2 hover:underline">
+      {children}
+    </Link>
+  );
+}
+
+export function Notice({ tone = "neutral", children }: { tone?: "neutral" | "warn" | "danger" | "success"; children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "rounded-2xl px-4 py-3 font-ui text-[13px] leading-[1.5]",
+        tone === "neutral" && "bg-ignite-lavender text-ignite-ink",
+        tone === "warn" && "bg-ignite-warn-pale text-ignite-warn",
+        tone === "danger" && "bg-ignite-danger-pale text-ignite-danger",
+        tone === "success" && "bg-ignite-success-pale text-ignite-success",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function When({ value, time = false }: { value: string | null | undefined; time?: boolean }) {
+  return <span className="whitespace-nowrap">{time ? formatDateTime(value) : formatDate(value)}</span>;
 }
 
 /**

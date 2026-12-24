@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { DashboardShell } from "@/components/admin/dashboard-shell";
 import { getMfaState, mfaSatisfied } from "@/lib/staff-mfa";
 import { isStaffRole } from "@/lib/roles";
+import { hasAnyFinanceAccess, type FinAccess } from "@/lib/finance";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
@@ -46,8 +47,16 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect("/login/2fa");
   }
 
+  // Finance is granted per person, not by role (lib/finance.ts).
+  const { data: finAccess } = await supabase.rpc("my_fin_access");
+
   return (
-    <DashboardShell role={profile.role} roles={profile.roles ?? [profile.role]} name={profile.full_name}>
+    <DashboardShell
+      role={profile.role}
+      roles={profile.roles ?? [profile.role]}
+      name={profile.full_name}
+      financeAccess={hasAnyFinanceAccess(finAccess as FinAccess | null)}
+    >
       {children}
     </DashboardShell>
   );

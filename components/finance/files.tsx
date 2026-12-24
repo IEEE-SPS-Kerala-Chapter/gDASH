@@ -4,9 +4,9 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Camera, FileText, Paperclip, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { attachFinanceFile, createFinanceUploadUrl, getFinanceFileUrl, removeFinanceFile, type ExpenseFile } from "@/app/actions/finance";
+import { attachFinanceFile, createFinanceUploadUrl, getFinanceFileUrl, removeFinanceFile, type FinFile } from "@/app/actions/finance";
 import { Select, Spinner } from "@/components/admin/ui";
-import { FILE_KINDS, FILE_KIND_LABELS, FINANCE_FILE_MAX_BYTES, FINANCE_FILE_TYPES, expenseRef, formatDateTime, type FileKind } from "@/lib/finance";
+import { FILE_KINDS, FILE_KIND_LABELS, FINANCE_FILE_MAX_BYTES, FINANCE_FILE_TYPES, formatDateTime, type FileKind, type FileTarget } from "@/lib/finance";
 
 /** SHA-256 of a file, hex, for spotting the same bill submitted twice. */
 async function sha256(file: File): Promise<string | null> {
@@ -18,14 +18,14 @@ async function sha256(file: File): Promise<string | null> {
   }
 }
 
-export type UploadTarget = { target: "expense" | "fund_receipt" | "advance"; targetId: string };
+export type UploadTarget = { target: FileTarget; targetId: string };
 
 /**
  * Uploads one file to the private finance-files bucket and records it
- * against the target. Returns the reference numbers of other expenses
- * that already carry the same file, or null if it failed.
+ * against the target. Returns the references of other bills that already
+ * carry the same file, or null if it failed.
  */
-export async function uploadFinanceFile(file: File, kind: FileKind, to: UploadTarget): Promise<number[] | null> {
+export async function uploadFinanceFile(file: File, kind: FileKind, to: UploadTarget): Promise<string[] | null> {
   if (!FINANCE_FILE_TYPES.includes(file.type)) {
     toast.error(`${file.name}: upload a PDF or a photo (JPG, PNG, WEBP, HEIC).`);
     return null;
@@ -58,7 +58,7 @@ export async function uploadFinanceFile(file: File, kind: FileKind, to: UploadTa
     return null;
   }
   if (res.duplicates.length) {
-    toast.warning(`This file is already attached to ${res.duplicates.map(expenseRef).join(", ")}. Check it isn't claimed twice.`, { duration: 10000 });
+    toast.warning(`This file is already attached to ${res.duplicates.join(", ")}. Check it isn't claimed twice.`, { duration: 10000 });
   }
   return res.duplicates;
 }
@@ -66,7 +66,7 @@ export async function uploadFinanceFile(file: File, kind: FileKind, to: UploadTa
 /** Pick a kind, then upload from files or straight from the phone camera. */
 export function FileUploader({
   to,
-  defaultKind = "bill",
+  defaultKind = "supporting",
   kinds = FILE_KINDS,
   onUploaded,
   compact = false,
@@ -144,23 +144,24 @@ export function FileList({
   files,
   canRemove,
   onChanged,
-  duplicates = [],
+  showRemoved = true,
 }: {
-  files: ExpenseFile[];
-  canRemove: (f: ExpenseFile) => boolean;
+  files: FinFile[];
+  canRemove: (f: FinFile) => boolean;
   onChanged: () => void;
-  duplicates?: { file_id: string; refs: number[] }[];
+  /** Removed files stay on record; show them struck through. */
+  showRemoved?: boolean;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
 
-  async function open(f: ExpenseFile) {
+  async function open(f: FinFile) {
     setBusy(f.id);
     const res = await getFinanceFileUrl(f.id);
     setBusy(null);
     if (!res.success) return toast.error(res.error);
     window.open(res.url, "_blank", "noopener,noreferrer");
   }
-  async function remove(f: ExpenseFile) {
+  async function remove(f: FinFile) {
     setBusy(f.id);
     const res = await removeFinanceFile(f.id);
     setBusy(null);
@@ -169,20 +170,20 @@ export function FileList({
     onChanged();
   }
 
-  if (!files.length) return <p className="m-0 font-ui text-[14px] text-ignite-muted">No files yet.</p>;
+  const shown = showRemoved ? files : files.filter((f) => !f.removed_at);
+  if (!shown.length) return <p className="m-0 font-ui text-[14px] text-ignite-muted">No files yet.</p>;
   return (
     <ul className="m-0 flex list-none flex-col gap-2 p-0">
-      {files.map((f) => {
-        const dup = duplicates.find((d) => d.file_id === f.id);
+      {shown.map((f) => {
         return (
-          <li key={f.id} className="flex flex-col gap-1 rounded-xl border border-ignite-edge/[0.08] px-3 py-2.5">
+          <li key={f.id} className={`flex flex-col gap-1 rounded-xl border border-ignite-edge/[0.08] px-3 py-2.5 ${f.removed_at ? "opacity-60" : ""}`}>
             <div className="flex items-center gap-3">
               <FileText className="h-5 w-5 flex-none text-ignite-muted" />
               <button
                 type="button"
                 onClick={() => open(f)}
                 disabled={busy === f.id}
-                className="min-w-0 flex-1 truncate text-left font-ui text-[14px] font-semibold text-ignite-ink underline-offset-2 hover:underline"
+                className={`min-w-0 flex-1 truncate text-left font-ui text-[14px] font-semibold text-ignite-ink underline-offset-2 hover:underline ${f.removed_at ? "line-through" : ""}`}
               >
                 {f.file_name}
               </button>
@@ -192,7 +193,7 @@ export function FileList({
               {busy === f.id ? (
                 <Spinner />
               ) : (
-                canRemove(f) && (
+                !f.removed_at && canRemove(f) && (
                   <button type="button" onClick={() => remove(f)} aria-label={`Remove ${f.file_name}`} className="text-ignite-muted hover:text-ignite-danger">
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -204,11 +205,7 @@ export function FileList({
               {formatDateTime(f.created_at)}
               {f.size_bytes ? ` · ${Math.max(1, Math.round(f.size_bytes / 1024))} KB` : ""}
             </span>
-            {dup && (
-              <span className="pl-8 font-ui text-[12px] font-semibold text-ignite-danger">
-                Same file is on {dup.refs.map(expenseRef).join(", ")}: check it isn&apos;t claimed twice.
-              </span>
-            )}
+            {f.removed_at && <span className="pl-8 font-ui text-[12px] text-ignite-muted">Removed {formatDateTime(f.removed_at)} (kept on record)</span>}
           </li>
         );
       })}

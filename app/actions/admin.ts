@@ -1313,7 +1313,7 @@ async function adoptExistingLogin(
 export async function createStaffAccount(input: {
   email: string;
   fullName: string;
-  /** One or more of admin, judge, volunteer, finance. They start acting as the first (in display order). */
+  /** One or more of admin, judge, volunteer. They start acting as the first (in display order). */
   roles: string[];
   /**
    * "google": no password at all — they can only use "Sign in with Google"

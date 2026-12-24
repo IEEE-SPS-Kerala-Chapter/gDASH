@@ -1,8 +1,8 @@
-import { getFinanceOverview } from "@/app/actions/finance";
-import { FinanceOverviewView } from "@/components/finance/overview";
+import { getDashboard } from "@/app/actions/finance-reports";
+import { FinanceDashboard } from "@/components/finance/dashboard";
 
 export default async function FinanceOverviewPage() {
-  const data = await getFinanceOverview();
+  const data = await getDashboard();
   if (!data.success) return <p className="text-ignite-danger">{data.error}</p>;
-  return <FinanceOverviewView data={data} />;
+  return <FinanceDashboard data={data} />;
 }

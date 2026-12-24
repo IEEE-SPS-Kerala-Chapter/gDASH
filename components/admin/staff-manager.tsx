@@ -11,8 +11,7 @@ const PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789
 const ROLE_HINTS: Record<string, string> = {
   admin: "Teams, judging and operations",
   judge: "Scores the teams assigned to them",
-  volunteer: "Operations: shifts, scanning, claims",
-  finance: "Budget, bills and payments (2FA required)",
+  volunteer: "Operations: shifts and scanning",
 };
 
 /** Tick boxes for the roles the super-admin can give. */
@@ -85,11 +84,7 @@ export function StaffManager({
     }
     setStaff((prev) => prev.map((s) => (s.id === result.account.id ? { ...s, role: result.account.role, roles: result.account.roles } : s)));
     setEditingRoles(null);
-    toast.success(
-      result.account.roles.includes("finance") && !staff.find((s) => s.id === result.account.id)?.mfaEnabled
-        ? "Roles saved. They'll be asked to set up two-factor sign-in at their next page load (Finance needs it)."
-        : "Roles saved.",
-    );
+    toast.success("Roles saved.");
   }
 
   async function handleSubmit(ev: React.FormEvent) {

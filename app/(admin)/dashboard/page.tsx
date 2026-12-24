@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { getJudges, getRegistrationStats, listAdminTeams } from "@/app/actions/admin";
 import { getMyAssignedTeams } from "@/app/actions/judge";
 import { getMyProfile } from "@/app/actions/profile";
@@ -18,9 +17,6 @@ import { pageSizeFrom } from "@/lib/page-size";
 export default async function DashboardPage(props: { searchParams: Promise<{ pageSize?: string }> }) {
   const pageSize = pageSizeFrom((await props.searchParams).pageSize);
   const profile = await getMyProfile();
-
-  // Finance Members have no team access; Finance is their home screen.
-  if (profile?.role === "finance") redirect("/dashboard/finance");
 
   if (profile?.role === "judge") {
     const teamsResult = await getMyAssignedTeams();

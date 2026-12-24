@@ -1,9 +1,9 @@
-import { getExpense } from "@/app/actions/finance";
-import { ExpenseDetailView } from "@/components/finance/expense-detail";
+import { getBill } from "@/app/actions/finance-bills";
+import { BillDetailView } from "@/components/finance/bill-detail";
 
-export default async function FinanceBillPage(props: { params: Promise<{ id: string }> }) {
+export default async function BillPage(props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
-  const data = await getExpense(id);
-  if (!data.success) return <p className="text-ignite-danger">{data.error}</p>;
-  return <ExpenseDetailView data={data} backHref="/dashboard/finance/bills" />;
+  const res = await getBill(id);
+  if (!res.success) return <p className="text-ignite-danger">{res.error}</p>;
+  return <BillDetailView data={res} />;
 }

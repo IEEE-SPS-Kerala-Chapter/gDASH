@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Activity, Users, UserCog, Download, LogOut, ScrollText, Megaphone, CircleUser, Gavel, Wallet } from "lucide-react";
 import { BrandLogo, GridBackground, LogoHeaderBar, Spinner } from "@/components/admin/ui";
 import { signOut } from "@/app/actions/auth";
-import { roleLabel, isAdminLevelRole, isFinanceRole } from "@/lib/roles";
+import { roleLabel, isAdminLevelRole } from "@/lib/roles";
 import { canOpenOps } from "@/lib/ops-tabs";
 import { NotificationBell } from "@/components/ops/notification-bell";
 import { RoleSwitcher } from "@/components/admin/role-switcher";
@@ -27,10 +27,13 @@ export function DashboardShell({
   role,
   roles = [role],
   name,
+  financeAccess = false,
   children,
 }: {
   /** The role they are acting as now. */
   role: string;
+  /** Whether they have any access to Finance (my_fin_access()). */
+  financeAccess?: boolean;
   /** Every role they hold; with more than one they get a switch. */
   roles?: string[];
   name: string;
@@ -78,14 +81,11 @@ export function DashboardShell({
             </span>
           </div>
           <nav className="flex flex-col gap-1">
-            {/* Finance Members have no team access: Finance is their home. */}
-            {role !== "finance" && (
-              <Link href="/dashboard" className={navItemClass(pathname === "/dashboard" || pathname.startsWith("/dashboard/teams"))}>
-                <Users className="h-[17px] w-[17px]" />
-                <span>Teams</span>
-              </Link>
-            )}
-            {isFinanceRole(role) && (
+            <Link href="/dashboard" className={navItemClass(pathname === "/dashboard" || pathname.startsWith("/dashboard/teams"))}>
+              <Users className="h-[17px] w-[17px]" />
+              <span>Teams</span>
+            </Link>
+            {financeAccess && (
               <Link href="/dashboard/finance" className={navItemClass(pathname.startsWith("/dashboard/finance"))}>
                 <Wallet className="h-[17px] w-[17px]" />
                 <span>Finance</span>
@@ -185,8 +185,8 @@ export function DashboardShell({
         {/* Mobile/tablet navigation — volunteers work from phones, so Operations must be reachable here. */}
         <nav className="flex gap-1.5 overflow-x-auto border-b border-ignite-edge/[0.08] bg-ignite-surface px-4 py-2 lg:hidden">
           {[
-            { href: "/dashboard", label: "Teams", show: role !== "finance", active: pathname === "/dashboard" || pathname.startsWith("/dashboard/teams") },
-            { href: "/dashboard/finance", label: "Finance", show: isFinanceRole(role), active: pathname.startsWith("/dashboard/finance") },
+            { href: "/dashboard", label: "Teams", show: true, active: pathname === "/dashboard" || pathname.startsWith("/dashboard/teams") },
+            { href: "/dashboard/finance", label: "Finance", show: financeAccess, active: pathname.startsWith("/dashboard/finance") },
             { href: "/dashboard/ops", label: "Operations", show: canOpenOps(role), active: pathname.startsWith("/dashboard/ops") },
             { href: "/dashboard/staff", label: "Staff", show: role === "super_admin", active: pathname === "/dashboard/staff" },
             { href: "/dashboard/judging", label: "Judging", show: isAdminLevelRole(role), active: pathname === "/dashboard/judging" },

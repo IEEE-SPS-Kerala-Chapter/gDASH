@@ -7,9 +7,9 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import {
   addFundReceipt,
   deleteFundReceipt,
-  listAttachedFiles,
+  listFiles,
   saveFunder,
-  type ExpenseFile,
+  type FinFile,
   type FundReceiptRow,
   type FunderRow,
 } from "@/app/actions/finance";
@@ -17,18 +17,17 @@ import { Field, Panel, SectionLabel, Select, TextArea, TextInput } from "@/compo
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { EmptyState, Modal, MoneyInput, SmallButton, Stat } from "@/components/finance/ui";
 import { FileList, FileUploader, uploadFinanceFile } from "@/components/finance/files";
-import { PAYMENT_MODE_LABELS, formatDate, formatINR, formatINRShort, todayIst } from "@/lib/finance";
+import { PAYMENT_METHOD_LABELS, formatDate, formatINR, formatINRShort, todayIst } from "@/lib/finance";
 
 /** Finance → Funds received: who funds the event, and each transfer that arrived. */
 export function FundsView({
   data,
 }: {
   data: {
-    callerRole: string;
     funders: FunderRow[];
     receipts: FundReceiptRow[];
-    approvedTotalPaise: number;
-    spentPaise: number;
+    budgetPaise: number;
+    actualPaise: number;
     committedPaise: number;
   };
 }) {
@@ -36,14 +35,14 @@ export function FundsView({
   const [funder, setFunder] = useState<Partial<FunderRow> | null>(null);
   const [receipt, setReceipt] = useState(false);
   const [removing, setRemoving] = useState<FundReceiptRow | null>(null);
-  const [docs, setDocs] = useState<{ r: FundReceiptRow; files: ExpenseFile[] } | null>(null);
+  const [docs, setDocs] = useState<{ r: FundReceiptRow; files: FinFile[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const committed = data.funders.reduce((a, f) => a + f.committed_paise, 0);
   const received = data.receipts.reduce((a, r) => a + r.amount_paise, 0);
   const refresh = () => router.refresh();
 
   async function showDocs(r: FundReceiptRow) {
-    const res = await listAttachedFiles("fund_receipt", r.id);
+    const res = await listFiles("fund_receipt", r.id);
     if (!res.success) return toast.error(res.error);
     setDocs({ r, files: res.files });
   }
@@ -51,19 +50,19 @@ export function FundsView({
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Approved budget" value={formatINRShort(data.approvedTotalPaise)} hint={formatINR(data.approvedTotalPaise)} />
+        <Stat label="Budget" value={formatINRShort(data.budgetPaise)} hint={formatINR(data.budgetPaise)} />
         <Stat
           label="Committed by funders"
           value={formatINRShort(committed)}
-          tone={committed && committed < data.approvedTotalPaise ? "warn" : undefined}
-          hint={committed < data.approvedTotalPaise ? `${formatINR(data.approvedTotalPaise - committed)} not yet covered` : "Covers the budget"}
+          tone={committed && committed < data.budgetPaise ? "warn" : undefined}
+          hint={committed < data.budgetPaise ? `${formatINR(data.budgetPaise - committed)} not yet covered` : "Covers the budget"}
         />
         <Stat label="Received" value={formatINRShort(received)} hint={`${formatINR(Math.max(0, committed - received))} still to come`} />
         <Stat
           label="Spent + committed"
-          value={formatINRShort(data.spentPaise + data.committedPaise)}
-          tone={data.spentPaise + data.committedPaise > received ? "warn" : undefined}
-          hint={data.spentPaise + data.committedPaise > received ? "More than received so far" : "Within funds received"}
+          value={formatINRShort(data.actualPaise + data.committedPaise)}
+          tone={data.actualPaise + data.committedPaise > received ? "warn" : undefined}
+          hint={data.actualPaise + data.committedPaise > received ? "More than received so far" : "Within funds received"}
         />
       </div>
 
@@ -110,7 +109,7 @@ export function FundsView({
             <div key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 hover:bg-ignite-lavender/40">
               <span className="w-[96px] font-ui text-[13px] text-ignite-muted">{formatDate(r.received_on)}</span>
               <span className="min-w-0 flex-1 font-ui text-[14px] text-ignite-ink">
-                <strong>{r.funder_name}</strong> · {PAYMENT_MODE_LABELS[r.mode] ?? r.mode}
+                <strong>{r.funder_name}</strong> · {(r.mode === "bank" ? "Bank transfer" : PAYMENT_METHOD_LABELS[r.mode]) ?? r.mode}
                 {r.reference ? ` · ${r.reference}` : ""}
                 {r.notes ? <span className="text-ignite-muted"> · {r.notes}</span> : null}
               </span>
@@ -118,11 +117,9 @@ export function FundsView({
               <button type="button" onClick={() => showDocs(r)} className={`font-ui text-[13px] font-semibold underline-offset-2 hover:underline ${r.file_count ? "text-ignite-ink" : "text-ignite-warn"}`}>
                 {r.file_count ? `${r.file_count} proof${r.file_count === 1 ? "" : "s"}` : "Add proof"}
               </button>
-              {data.callerRole === "super_admin" && (
-                <button type="button" onClick={() => setRemoving(r)} aria-label="Delete transfer" className="text-ignite-muted hover:text-ignite-danger">
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              )}
+              <button type="button" onClick={() => setRemoving(r)} aria-label="Delete transfer" className="text-ignite-muted hover:text-ignite-danger">
+                <Trash2 className="h-4 w-4" />
+              </button>
             </div>
           ))}
         </Panel>
