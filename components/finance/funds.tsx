@@ -16,7 +16,7 @@ import {
 import { Field, Panel, SectionLabel, Select, TextArea, TextInput } from "@/components/admin/ui";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { EmptyState, Modal, MoneyInput, SmallButton, Stat } from "@/components/finance/ui";
-import { FileList, FileUploader, uploadFinanceFile } from "@/components/finance/files";
+import { FileList, FilePicker, FileUploader, uploadFinanceFile } from "@/components/finance/files";
 import { PAYMENT_METHOD_LABELS, formatDate, formatINR, formatINRShort, todayIst } from "@/lib/finance";
 
 /** Finance → Funds received: who funds the event, and each transfer that arrived. */
@@ -265,7 +265,7 @@ function ReceiptDialog({ funders, onClose, onDone }: { funders: FunderRow[]; onC
         <TextInput value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
       </Field>
       <Field label="Proof (optional)" hint="Bank statement line or transfer screenshot.">
-        <input type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="font-ui text-[14px]" />
+        <FilePicker files={file ? [file] : []} onChange={(fs) => setFile(fs[0] ?? null)} multiple={false} label="Attach proof" />
       </Field>
       <div className="flex justify-end gap-2">
         <SmallButton onClick={onClose}>Cancel</SmallButton>

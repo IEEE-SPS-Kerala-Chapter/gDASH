@@ -25,7 +25,7 @@ import {
 } from "@/app/actions/finance-advances";
 import type { LineOption } from "@/app/actions/finance";
 import { Field, Select, TextArea, TextInput } from "@/components/admin/ui";
-import { FileList, FileUploader, uploadFinanceFile } from "@/components/finance/files";
+import { FileList, FilePicker, FileUploader, uploadFinanceFile } from "@/components/finance/files";
 import { HistoryList, NoteModal } from "@/components/finance/common";
 import { InstructionPanel } from "@/components/finance/instruction-panel";
 import { LineSelect } from "@/components/finance/pickers";
@@ -139,6 +139,9 @@ export function AdvanceDetailView({ data, lines }: { data: AdvanceDetail; lines:
           </Notice>
         ) : null}
         <p className="m-0 font-ui text-[15px] text-ignite-ink">{a.purpose}</p>
+        {mine && !approved && !["rejected", "cancelled"].includes(a.approval_status) && (
+          <Notice>Once this advance is approved and paid to you, a “Bills spent against this advance” section appears below: add each bill there with its receipt.</Notice>
+        )}
         <Facts
           items={[
             ["Requester", a.requester_name],
@@ -716,7 +719,7 @@ export function PaymentModal({
         <TextInput value={v.remarks} onChange={(e) => setV({ ...v, remarks: e.target.value })} maxLength={300} />
       </Field>
       <Field label="Proof of payment (optional now, can be added later)">
-        <input type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="font-ui text-[13px]" />
+        <FilePicker files={file ? [file] : []} onChange={(fs) => setFile(fs[0] ?? null)} multiple={false} label="Attach proof" />
       </Field>
       <div className="flex justify-end gap-2">
         <SmallButton onClick={onClose} disabled={busy}>
@@ -778,7 +781,7 @@ function RefundModal({
         <TextInput value={v.receivingAccount} onChange={(e) => setV({ ...v, receivingAccount: e.target.value })} maxLength={120} />
       </Field>
       <Field label="Proof (optional now)">
-        <input type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="font-ui text-[13px]" />
+        <FilePicker files={file ? [file] : []} onChange={(fs) => setFile(fs[0] ?? null)} multiple={false} label="Attach proof" />
       </Field>
       <div className="flex justify-end gap-2">
         <SmallButton onClick={onClose} disabled={busy}>
@@ -1019,7 +1022,7 @@ function EntryModal({
         <TextInput value={v.remarks} onChange={(e) => setV({ ...v, remarks: e.target.value })} maxLength={500} />
       </Field>
       <Field label={needsFile ? "Receipt or invoice (required)" : "Add another file (optional)"} hint="PDF or photo, up to 15 MB each.">
-        <input type="file" multiple accept="application/pdf,image/*" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} className="font-ui text-[13px]" />
+        <FilePicker files={files} onChange={setFiles} label="Attach receipt or invoice" />
       </Field>
       <div className="flex justify-end gap-2">
         <SmallButton onClick={onClose} disabled={busy}>

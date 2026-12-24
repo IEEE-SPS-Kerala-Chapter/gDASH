@@ -212,3 +212,75 @@ export function FileList({
     </ul>
   );
 }
+
+/**
+ * Pick files in a form before the record exists; the form uploads them
+ * after saving. Same look as FileUploader, with the chosen files listed.
+ */
+export function FilePicker({
+  files,
+  onChange,
+  multiple = true,
+  label = "Attach file",
+}: {
+  files: File[];
+  onChange: (files: File[]) => void;
+  multiple?: boolean;
+  label?: string;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  function add(list: FileList | null) {
+    if (!list?.length) return;
+    const picked = Array.from(list).filter((f) => {
+      if (!FINANCE_FILE_TYPES.includes(f.type)) {
+        toast.error(`${f.name}: upload a PDF or a photo (JPG, PNG, WEBP, HEIC).`);
+        return false;
+      }
+      if (f.size > FINANCE_FILE_MAX_BYTES) {
+        toast.error(`${f.name} is larger than 15 MB.`);
+        return false;
+      }
+      return true;
+    });
+    onChange(multiple ? [...files, ...picked] : picked.slice(0, 1));
+    if (fileRef.current) fileRef.current.value = "";
+    if (cameraRef.current) cameraRef.current.value = "";
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => cameraRef.current?.click()}
+          className="inline-flex items-center gap-2 rounded-full bg-ignite-primary px-4 py-2.5 font-ui text-[14px] font-bold text-ignite-on-primary hover:bg-ignite-primary-hover sm:hidden"
+        >
+          <Camera className="h-4 w-4" /> Take photo
+        </button>
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="inline-flex items-center gap-2 rounded-full border border-ignite-edge/[0.16] px-4 py-2.5 font-ui text-[14px] font-semibold text-ignite-ink hover:bg-ignite-lavender"
+        >
+          <Paperclip className="h-4 w-4" /> {files.length && !multiple ? "Replace file" : label}
+        </button>
+      </div>
+      {files.length > 0 && (
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+          {files.map((f, i) => (
+            <li key={`${f.name}-${i}`} className="flex items-center gap-2 rounded-xl border border-ignite-edge/[0.08] px-3 py-2 font-ui text-[13px] text-ignite-ink">
+              <FileText className="h-4 w-4 flex-none text-ignite-muted" />
+              <span className="min-w-0 flex-1 truncate">{f.name}</span>
+              <span className="flex-none text-ignite-muted">{Math.max(1, Math.round(f.size / 1024))} KB</span>
+              <button type="button" aria-label={`Remove ${f.name}`} onClick={() => onChange(files.filter((_, j) => j !== i))} className="text-ignite-muted hover:text-ignite-danger">
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input ref={fileRef} type="file" multiple={multiple} accept={FINANCE_FILE_TYPES.join(",")} className="hidden" onChange={(e) => add(e.target.files)} />
+      <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => add(e.target.files)} />
+    </div>
+  );
+}

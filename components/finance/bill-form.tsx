@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { saveBill, submitBill } from "@/app/actions/finance-bills";
 import type { LineOption, VendorOption } from "@/app/actions/finance";
 import { Field, Panel, PrimaryButton, SecondaryButton, Select, TextArea, TextInput } from "@/components/admin/ui";
-import { uploadFinanceFile } from "@/components/finance/files";
+import { FilePicker, uploadFinanceFile } from "@/components/finance/files";
 import { CommitteeSelect, LineSelect, VendorSelect } from "@/components/finance/pickers";
 import { MoneyInput, Notice } from "@/components/finance/ui";
 import { billAmounts, formatINR, gstModeFor, gstSplit, todayIst } from "@/lib/finance";
@@ -170,8 +170,16 @@ export function BillForm({
         </Field>
       </Panel>
 
+      <Panel className="flex flex-col gap-3 p-5">
+        <h2 className="m-0 font-display text-[17px] font-bold text-ignite-ink">Invoice copy {hasInvoice ? "" : <span className="font-ui text-[13px] font-semibold text-ignite-danger">(required to submit)</span>}</h2>
+        <p className="m-0 font-ui text-[13px] text-ignite-muted">
+          {hasInvoice ? "An invoice is already attached (see the bill page). Attach another only to replace or add to it." : "The vendor's invoice as a PDF or a clear photo, up to 15 MB. More documents can be added on the bill page after saving."}
+        </p>
+        <FilePicker files={invoice ? [invoice] : []} onChange={(fs) => setInvoice(fs[0] ?? null)} multiple={false} label="Attach invoice" />
+      </Panel>
+
       <Panel className="flex flex-col gap-4 p-5">
-        <h2 className="m-0 font-display text-[17px] font-bold text-ignite-ink">Invoice</h2>
+        <h2 className="m-0 font-display text-[17px] font-bold text-ignite-ink">Invoice details</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="Invoice number">
             <TextInput value={v.invoiceNo} onChange={(e) => set("invoiceNo", e.target.value)} maxLength={60} required />
@@ -249,9 +257,6 @@ export function BillForm({
           <span className="text-right font-bold tabular-nums">{formatINR(amounts.net)}</span>
         </div>
         <p className="m-0 font-ui text-[12px] text-ignite-muted">The gross amount is charged against the budget; the vendor is paid the net.</p>
-        <Field label={hasInvoice ? "Replace or add an invoice file (optional)" : "Invoice file (required to submit)"}>
-          <input type="file" accept="application/pdf,image/*" onChange={(e) => setInvoice(e.target.files?.[0] ?? null)} className="font-ui text-[13px]" />
-        </Field>
         <Field label="Remarks (optional)">
           <TextArea value={v.remarks} onChange={(e) => set("remarks", e.target.value)} rows={2} maxLength={1000} />
         </Field>

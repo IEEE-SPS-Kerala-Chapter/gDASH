@@ -7,6 +7,7 @@ import { saveAdvance, type AdvanceInput } from "@/app/actions/finance-advances";
 import type { LineOption } from "@/app/actions/finance";
 import { Field, Panel, PrimaryButton, SecondaryButton, Select, TextArea, TextInput } from "@/components/admin/ui";
 import { MoneyInput, Notice } from "@/components/finance/ui";
+import { FilePicker, uploadFinanceFile } from "@/components/finance/files";
 import { CommitteeSelect, LineSelect } from "@/components/finance/pickers";
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, type PaymentMethod } from "@/lib/finance";
 
@@ -69,6 +70,7 @@ export function AdvanceForm({
     otherDetails: initial.pay_other ?? "",
     remarks: initial.remarks ?? "",
   });
+  const [docs, setDocs] = useState<File[]>([]);
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => setV((p) => ({ ...p, [k]: val }));
   const bank = ["neft", "rtgs", "imps"].includes(v.paymentMethod);
 
@@ -77,8 +79,12 @@ export function AdvanceForm({
     setBusy(submit ? "submit" : "draft");
     const input: AdvanceInput = { ...v, requestedPaise: v.requestedPaise, beneficiaryName: v.beneficiaryIsRequester ? requesterName : v.beneficiaryName };
     const res = await saveAdvance(id, input, submit);
+    if (!res.success) {
+      setBusy(null);
+      return toast.error(res.error);
+    }
+    for (const f of docs) await uploadFinanceFile(f, "supporting", { target: "advance", targetId: res.id });
     setBusy(null);
-    if (!res.success) return toast.error(res.error);
     if (submit) {
       toast.success(
         res.openAdvances && res.openAdvances > 1
@@ -187,6 +193,15 @@ export function AdvanceForm({
         <Field label="Remarks (optional)">
           <TextArea value={v.remarks} onChange={(e) => set("remarks", e.target.value)} rows={2} maxLength={1000} />
         </Field>
+      </Panel>
+
+      <Panel className="flex flex-col gap-3 p-5">
+        <h2 className="m-0 font-display text-[17px] font-bold text-ignite-ink">Supporting documents (optional)</h2>
+        <p className="m-0 font-ui text-[13px] text-ignite-muted">
+          Quotations, estimates or an approval email that back up the request. The bills you spend this money on are added later, on the advance&apos;s page, once it has been
+          approved and paid to you.
+        </p>
+        <FilePicker files={docs} onChange={setDocs} label="Attach documents" />
       </Panel>
 
       <div className="flex flex-col gap-2.5 sm:flex-row-reverse">
