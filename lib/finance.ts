@@ -89,6 +89,7 @@ export const LIFECYCLE_STATUS: Record<string, StatusMeta> = {
   partially_accounted: { label: "Partially accounted", variant: "warn" },
   refund_pending: { label: "Refund pending", variant: "danger" },
   settled: { label: "Settled", variant: "success" },
+  refunded: { label: "Refunded", variant: "success" },
   closed: { label: "Closed", variant: "neutral" },
 };
 

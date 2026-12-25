@@ -52,6 +52,8 @@ export type DashboardData = {
     /** Per advance/bill waiting for a decision: how far over its subcategory it is, and the latest ask for extra budget. */
     budgetCheck: Record<string, { over_paise: number; ask: string | null }>;
   } | null;
+  /** Paid out → actual spend, step by step (Budget Owner and Super Admin). */
+  money: MoneyFlow | null;
   admin: {
     revisions: number;
     reallocations: number;
@@ -60,6 +62,59 @@ export type DashboardData = {
     recentAudit: { id: number; actor_name: string | null; action: string; target_type: string; created_at: string }[];
   } | null;
 };
+
+export type MoneyFlow = {
+  disbursed: number;
+  billPaid: number;
+  paidOut: number;
+  /** Signed amounts that take "paid out" to "actual spend", in order. */
+  steps: { key: string; label: string; hint: string; amount: number }[];
+  actual: number;
+};
+
+/**
+ * Explains why money paid out differs from actual spend. Exact identities:
+ *   advance:  disbursed = verified + refunds + adjustments + outstanding
+ *   bill:     a settled bill counts its gross; gross = paid + written off + TDS/deductions
+ * Anything left (shouldn't be) shows as "Other ledger entries" so it always adds up.
+ */
+async function moneyFlow(c: FinCaller, ledgerActual: number | null): Promise<MoneyFlow> {
+  const { supabase } = c;
+  const [disb, refunds, adjustments, entries, payments, bills] = await Promise.all([
+    supabase.from("fin_disbursements").select("amount_paise").eq("status", "confirmed"),
+    supabase.from("fin_refunds").select("amount_paise").eq("status", "confirmed"),
+    supabase.from("fin_adjustments").select("advance_id, bill_id, amount_paise"),
+    supabase.from("fin_advance_entries").select("verified_paise").eq("status", "verified").is("reversed_at", null),
+    supabase.from("fin_bill_payments").select("bill_id, amount_paise").eq("status", "confirmed"),
+    supabase.from("fin_bills").select("id, gross_paise, net_paise, settled_at").not("settled_at", "is", null),
+  ]);
+  const sum = (rows: { amount_paise?: unknown }[] | null) => (rows ?? []).reduce((a, r) => a + num(r.amount_paise), 0);
+  const disbursed = sum(disb.data);
+  const refunded = sum(refunds.data);
+  const advAdjusted = sum((adjustments.data ?? []).filter((j) => j.advance_id));
+  const verified = (entries.data ?? []).reduce((a, e) => a + num(e.verified_paise), 0);
+  const settled = new Map((bills.data ?? []).map((b) => [b.id as string, b]));
+  const billPaid = sum(payments.data);
+  const paidUnsettled = sum((payments.data ?? []).filter((p) => !settled.has(p.bill_id as string)));
+  const writtenOff = sum((adjustments.data ?? []).filter((j) => j.bill_id && settled.has(j.bill_id as string)));
+  const withheld = [...settled.values()].reduce((a, b) => a + num(b.gross_paise) - num(b.net_paise), 0);
+  const withRequesters = disbursed - verified - refunded - advAdjusted;
+
+  const steps: MoneyFlow["steps"] = [
+    { key: "refunded", label: "Refunded back by requesters", hint: "Advance money returned, so not spent", amount: -refunded },
+    withRequesters >= 0
+      ? { key: "with_requesters", label: "Advance money not yet accounted for", hint: "Disbursed; bills not yet submitted or verified", amount: -withRequesters }
+      : { key: "with_requesters", label: "Spent beyond the advances", hint: "Verified bills above what was disbursed; owed to requesters", amount: -withRequesters },
+    { key: "adv_adjusted", label: "Advance adjustments", hint: "Authorised adjustments on advances", amount: -advAdjusted },
+    { key: "part_paid", label: "Payments on bills not fully paid yet", hint: "A vendor bill counts as spent only once fully paid", amount: -paidUnsettled },
+    { key: "withheld", label: "TDS and deductions on paid bills", hint: "Part of the bill's cost, not paid to the vendor", amount: withheld },
+    { key: "written_off", label: "Written off on paid bills", hint: "Counted at the bill's full value", amount: writtenOff },
+  ];
+  const computed = disbursed + billPaid + steps.reduce((a, s) => a + s.amount, 0);
+  const actual = ledgerActual ?? computed;
+  if (actual !== computed) steps.push({ key: "other", label: "Other ledger entries", hint: "Corrections recorded directly in the ledger", amount: actual - computed });
+  return { disbursed, billPaid, paidOut: disbursed + billPaid, steps: steps.filter((s) => s.amount !== 0), actual };
+}
 
 async function budgetTotals(c: FinCaller): Promise<DashboardData["budget"]> {
   const loaded = await loadLines(c.supabase);
@@ -199,7 +254,9 @@ export async function getDashboard(): Promise<DashboardData | Fail> {
     };
   }
 
-  return { success: true, access: a, settings, budget, mine, owner, admin };
+  const money = seesAll(a) ? await moneyFlow(c, budget ? budget.actual : null) : null;
+
+  return { success: true, access: a, settings, budget, mine, owner, money, admin };
 }
 
 // ===========================================================================
