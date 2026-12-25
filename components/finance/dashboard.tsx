@@ -28,6 +28,18 @@ export function FinanceDashboard({ data }: { data: DashboardData }) {
         </Notice>
       )}
 
+      {admin && admin.budgetRequests.length > 0 && (
+        <Notice tone="warn">
+          <b>
+            {admin.budgetRequests.length} request{admin.budgetRequests.length === 1 ? "" : "s"} for extra budget waiting for you
+          </b>{" "}
+          ({admin.budgetRequests.map((r) => `+${formatINR(r.amount_paise)} for ${r.category}`).join(", ")}).{" "}
+          <Link href="/dashboard/finance/budget#budget-requests" className="font-semibold underline">
+            Decide on the Budget page
+          </Link>
+        </Notice>
+      )}
+
       {budget && (
         <Section title={a.lead_committees.length && !a.budget_viewer && !a.super_admin && !a.owner_ok ? "Your committee's budget" : "Budget"}>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

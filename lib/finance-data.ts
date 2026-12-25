@@ -226,3 +226,102 @@ export async function loadVendorNames(supabase: SupabaseServer): Promise<Map<str
   const { data } = await supabase.rpc("fin_bill_vendor_names");
   return new Map(((data ?? []) as VendorName[]).map((v) => [v.id, v]));
 }
+
+// ---------------------------------------------------------------------------
+// Budget requests: the Budget Owner asking the Super Admin for extra budget
+// on a subcategory, for one cash advance or vendor bill. Only the Budget
+// Owner and Super Admin can read them (RLS).
+// ---------------------------------------------------------------------------
+
+export type BudgetRequest = {
+  id: string;
+  ref_no: number;
+  line_id: string;
+  line_label: string;
+  category: string;
+  target: "advance" | "bill";
+  target_id: string;
+  target_ref_no: number;
+  /** What the advance asks for, or the bill's gross. */
+  target_amount_paise: number;
+  target_title: string;
+  target_status: string;
+  amount_paise: number;
+  reason: string;
+  status: "pending" | "approved" | "rejected" | "withdrawn";
+  requested_by_name: string | null;
+  requested_at: string;
+  granted_paise: number | null;
+  decided_by_name: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  /** The subcategory now. */
+  line_budget_paise: number;
+  line_available_paise: number;
+  /** How it was granted: null from_label = the budget was increased. */
+  sources: { from_label: string | null; amount_paise: number }[];
+};
+
+export async function loadBudgetRequests(
+  supabase: SupabaseServer,
+  opts: { targetId?: string; limit?: number } = {},
+): Promise<BudgetRequest[]> {
+  let q = supabase
+    .from("fin_budget_requests")
+    .select("*, fin_advances(ref_no, requested_paise, purpose, approval_status), fin_bills(ref_no, gross_paise, invoice_no, approval_status)")
+    .order("requested_at", { ascending: false })
+    .limit(opts.limit ?? 200);
+  if (opts.targetId) q = q.or(`advance_id.eq.${opts.targetId},bill_id.eq.${opts.targetId}`);
+  const { data } = await q;
+  const rows = (data ?? []) as Record<string, unknown>[];
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id as string);
+  const lineIds = [...new Set(rows.map((r) => r.line_id as string))];
+  const [lines, status, changes] = await Promise.all([
+    loadLineNames(supabase),
+    supabase.from("fin_line_status").select("line_id, budget_paise, available_paise").in("line_id", lineIds),
+    supabase.from("fin_budget_changes").select("budget_request_id, kind, from_line_id, amount_paise").in("budget_request_id", ids),
+  ]);
+  const st = new Map((status.data ?? []).map((s) => [s.line_id as string, s]));
+  const names = await profileNames(
+    supabase,
+    rows.flatMap((r) => [r.requested_by as string | null, r.decided_by as string | null]),
+  );
+  const lineText = (id: string) => {
+    const l = lines.get(id);
+    return l ? `${l.category} · ${l.label}` : "—";
+  };
+  return rows.map((r) => {
+    const adv = r.fin_advances as { ref_no: number; requested_paise: number; purpose: string; approval_status: string } | null;
+    const bill = r.fin_bills as { ref_no: number; gross_paise: number; invoice_no: string; approval_status: string } | null;
+    const line = lines.get(r.line_id as string);
+    const s = st.get(r.line_id as string);
+    return {
+      id: r.id as string,
+      ref_no: Number(r.ref_no),
+      line_id: r.line_id as string,
+      line_label: line?.label ?? "—",
+      category: line?.category ?? "—",
+      target: adv ? "advance" : "bill",
+      target_id: (r.advance_id ?? r.bill_id) as string,
+      target_ref_no: Number(adv?.ref_no ?? bill?.ref_no ?? 0),
+      target_amount_paise: num(adv?.requested_paise ?? bill?.gross_paise),
+      target_title: adv?.purpose ?? (bill ? `Invoice ${bill.invoice_no}` : ""),
+      target_status: adv?.approval_status ?? bill?.approval_status ?? "",
+      amount_paise: num(r.amount_paise),
+      reason: r.reason as string,
+      status: r.status as BudgetRequest["status"],
+      requested_by_name: r.requested_by ? names.get(r.requested_by as string) ?? null : null,
+      requested_at: r.requested_at as string,
+      granted_paise: r.granted_paise === null ? null : num(r.granted_paise),
+      decided_by_name: r.decided_by ? names.get(r.decided_by as string) ?? null : null,
+      decided_at: (r.decided_at as string | null) ?? null,
+      decision_note: (r.decision_note as string | null) ?? null,
+      line_budget_paise: num(s?.budget_paise),
+      line_available_paise: num(s?.available_paise),
+      sources: (changes.data ?? [])
+        .filter((c) => c.budget_request_id === r.id)
+        .map((c) => ({ from_label: c.kind === "reallocation" && c.from_line_id ? lineText(c.from_line_id as string) : null, amount_paise: num(c.amount_paise) })),
+    };
+  });
+}

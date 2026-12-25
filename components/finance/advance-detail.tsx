@@ -28,6 +28,7 @@ import { Field, Select, TextArea, TextInput } from "@/components/admin/ui";
 import { FileList, FilePicker, FileUploader, uploadFinanceFile } from "@/components/finance/files";
 import { HistoryList, NoteModal } from "@/components/finance/common";
 import { InstructionPanel } from "@/components/finance/instruction-panel";
+import { BudgetCheck } from "@/components/finance/budget-request";
 import { LineSelect } from "@/components/finance/pickers";
 import { Facts, Modal, Money, MoneyInput, Notice, Section, SmallButton, Stat, StatusBadge, When } from "@/components/finance/ui";
 import {
@@ -183,7 +184,7 @@ export function AdvanceDetailView({ data, lines }: { data: AdvanceDetail; lines:
 
       {owner && ["submitted", "under_review", "approved"].includes(a.approval_status) && (data.exposure.count > 0 || data.available_paise !== null) && (
         <Notice tone={data.exposure.outstanding_paise > 0 ? "warn" : "neutral"}>
-          {data.available_paise !== null && (
+          {data.available_paise !== null && approved && (
             <>
               Available in this subcategory now: <b>{formatINR(data.available_paise)}</b>.{" "}
             </>
@@ -198,6 +199,22 @@ export function AdvanceDetailView({ data, lines }: { data: AdvanceDetail; lines:
             `${a.requester_name} has no other open advances.`
           )}
         </Notice>
+      )}
+
+      {(owner || data.access.super_admin) && ["submitted", "under_review"].includes(a.approval_status) && (
+        <BudgetCheck
+          target="advance"
+          id={a.id}
+          amountPaise={a.requested_paise}
+          amountLabel="This advance asks for"
+          lineText={`${a.category_name} · ${a.line_label}`}
+          lineBudgetPaise={data.line_budget_paise}
+          availablePaise={data.available_paise}
+          requests={data.budgetRequests}
+          canAsk={owner}
+          isSuperAdmin={data.access.super_admin}
+          title={`${advanceRef(a.ref_no)} ${a.purpose}`}
+        />
       )}
 
       {ownerDecides && (
@@ -426,7 +443,7 @@ export function AdvanceDetailView({ data, lines }: { data: AdvanceDetail; lines:
       </Section>
 
       {/* ------------------------------ dialogs ------------------------------ */}
-      {dialog?.kind === "approve" && <ApproveModal requested={a.requested_paise} onClose={close} onSubmit={(amt, cond, note) => run(decideAdvance(a.id, "approve", { amountPaise: amt, conditions: cond, note }), "Approved. Generate the payment email next.")} />}
+      {dialog?.kind === "approve" && <ApproveModal requested={a.requested_paise} available={data.available_paise} onClose={close} onSubmit={(amt, cond, note) => run(decideAdvance(a.id, "approve", { amountPaise: amt, conditions: cond, note }), "Approved. Generate the payment email next.")} />}
       {dialog?.kind === "decide" && (
         <NoteModal
           title={dialog.decision === "reject" ? "Reject this advance" : "Return for correction"}
@@ -624,8 +641,19 @@ function EntryCard({
   );
 }
 
-function ApproveModal({ requested, onClose, onSubmit }: { requested: number; onClose: () => void; onSubmit: (amt: number, cond: string, note: string) => Promise<boolean> }) {
-  const [amt, setAmt] = useState<number | null>(requested);
+function ApproveModal({
+  requested,
+  available,
+  onClose,
+  onSubmit,
+}: {
+  requested: number;
+  available: number | null;
+  onClose: () => void;
+  onSubmit: (amt: number, cond: string, note: string) => Promise<boolean>;
+}) {
+  const cap = available === null ? requested : Math.min(requested, Math.max(available, 0));
+  const [amt, setAmt] = useState<number | null>(cap || null);
   const [cond, setCond] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -634,6 +662,12 @@ function ApproveModal({ requested, onClose, onSubmit }: { requested: number; onC
       <Field label="Approved amount" hint={`Up to the requested ${formatINR(requested)}. The amount is committed against the budget now.`}>
         <MoneyInput value={amt} onChange={setAmt} />
       </Field>
+      {available !== null && requested > available && (
+        <Notice tone="danger">
+          Only {formatINR(Math.max(available, 0))} is available in this subcategory, so that&apos;s the most you can approve now. To approve the full {formatINR(requested)}, ask the Super Admin
+          for the extra {formatINR(requested - Math.max(available, 0))} first.
+        </Notice>
+      )}
       <Field label="Conditions (optional)" hint="Shown to the requester and in the payment email.">
         <TextInput value={cond} onChange={(e) => setCond(e.target.value)} maxLength={500} />
       </Field>
@@ -647,7 +681,7 @@ function ApproveModal({ requested, onClose, onSubmit }: { requested: number; onC
         <SmallButton
           tone="success"
           busy={busy}
-          disabled={!amt || amt > requested}
+          disabled={!amt || amt > requested || (available !== null && amt > available)}
           onClick={async () => {
             setBusy(true);
             const ok = await onSubmit(amt!, cond, note);

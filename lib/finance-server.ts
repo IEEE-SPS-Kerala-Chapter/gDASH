@@ -89,3 +89,9 @@ export function notifyLater(input: Parameters<typeof sendAlert>[0]) {
 
 export const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
 export const numOrNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
+/** Super Admins, for alerts about budget requests. */
+export async function superAdminIds(): Promise<string[]> {
+  const { data } = await createAdminClient().from("profiles").select("id").contains("roles", ["super_admin"]);
+  return (data ?? []).map((p) => p.id as string);
+}

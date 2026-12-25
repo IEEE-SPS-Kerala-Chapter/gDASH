@@ -19,6 +19,7 @@ import {
   type FinAccess,
 } from "@/lib/finance";
 import {
+  loadBudgetRequests,
   loadFiles,
   loadLines,
   loadSettings,
@@ -27,6 +28,7 @@ import {
   type FinLine,
   type FinSettings,
   type BudgetChange,
+  type BudgetRequest,
 } from "@/lib/finance-data";
 import {
   NO_ACCESS,
@@ -79,17 +81,20 @@ export type BudgetData = {
   changes: BudgetChange[];
   committees: { id: string; name: string }[];
   approvedByName: string | null;
+  /** For the Super Admin and Budget Owner only. */
+  budgetRequests: BudgetRequest[];
 };
 
 export async function getBudget(): Promise<BudgetData | Fail> {
   const caller = await finCaller();
   if (!caller || !seesBudget(caller.access)) return NO_ACCESS;
   const { supabase } = caller;
-  const [settings, loaded, changes, committees] = await Promise.all([
+  const [settings, loaded, changes, committees, budgetRequests] = await Promise.all([
     loadSettings(supabase),
     loadLines(supabase),
     supabase.from("fin_budget_changes").select("*").order("created_at", { ascending: false }),
     supabase.from("committees").select("id, name").order("sort_order"),
+    caller.access.super_admin || caller.access.owner_ok ? loadBudgetRequests(supabase) : Promise.resolve([] as BudgetRequest[]),
   ]);
   if (!settings || !loaded) return { success: false, error: "Could not load the budget." };
   const names = await profileNames(supabase, [settings.budget_approved_by, ...(changes.data ?? []).map((c) => c.created_by)]);
@@ -105,6 +110,7 @@ export async function getBudget(): Promise<BudgetData | Fail> {
     })) as BudgetChange[],
     committees: (committees.data ?? []) as { id: string; name: string }[],
     approvedByName: settings.budget_approved_by ? names.get(settings.budget_approved_by) ?? null : null,
+    budgetRequests,
   };
 }
 

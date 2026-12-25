@@ -12,6 +12,7 @@ import { PaymentModal } from "@/components/finance/advance-detail";
 import { HistoryList, NoteModal } from "@/components/finance/common";
 import { FileList, FileUploader, uploadFinanceFile } from "@/components/finance/files";
 import { InstructionPanel } from "@/components/finance/instruction-panel";
+import { BudgetCheck, overBudget } from "@/components/finance/budget-request";
 import { Facts, Modal, Money, MoneyInput, Notice, RowLink, Section, SmallButton, Stat, StatusBadge, When } from "@/components/finance/ui";
 import { BILL_PAYMENT_MODES, PAYMENT_METHOD_LABELS, billRef, formatINR, paymentRef, vendorRef } from "@/lib/finance";
 
@@ -35,6 +36,7 @@ export function BillDetailView({ data }: { data: BillDetail }) {
   const refresh = () => router.refresh();
   const close = () => setDialog(null);
   const vendorActive = data.vendor?.status === "active";
+  const overBy = overBudget(b.gross_paise, data.available_paise);
 
   async function run<T extends { success: boolean }>(p: Promise<T>, ok: string): Promise<boolean> {
     setBusy(true);
@@ -166,14 +168,31 @@ export function BillDetailView({ data }: { data: BillDetail }) {
         </div>
       )}
 
-      {owner && ["submitted", "under_review", "approved"].includes(b.approval_status) && data.available_paise !== null && !settled && (
+      {owner && b.approval_status === "approved" && data.available_paise !== null && !settled && (
         <Notice tone={data.available_paise < 0 ? "danger" : "neutral"}>
           Available in this subcategory now: <b>{formatINR(data.available_paise)}</b>.
         </Notice>
       )}
 
+      {(owner || data.access.super_admin) && ["submitted", "under_review"].includes(b.approval_status) && (
+        <BudgetCheck
+          target="bill"
+          id={b.id}
+          amountPaise={b.gross_paise}
+          amountLabel="This bill (gross)"
+          lineText={`${b.category_name} · ${b.line_label}`}
+          lineBudgetPaise={data.line_budget_paise}
+          availablePaise={data.available_paise}
+          requests={data.budgetRequests}
+          canAsk={owner}
+          isSuperAdmin={data.access.super_admin}
+          title={`${billRef(b.ref_no)} ${String(b.vendor_name ?? "")}, invoice ${String(b.invoice_no ?? "")}`}
+        />
+      )}
+
       {owner && ["submitted", "under_review"].includes(b.approval_status) && (
         <Section title="Your decision">
+          {overBy > 0 && <Notice tone="danger">Approve is off until the subcategory covers the full bill: {formatINR(overBy)} is outside the budget (see the budget check above).</Notice>}
           {!vendorActive && <Notice tone="danger">The vendor isn&apos;t active (verified). Verify the vendor before approving.</Notice>}
           <div className="flex flex-wrap gap-2">
             {b.approval_status === "submitted" && (
@@ -181,7 +200,7 @@ export function BillDetailView({ data }: { data: BillDetail }) {
                 Start review
               </SmallButton>
             )}
-            <SmallButton tone="success" onClick={() => setDialog({ kind: "decide", decision: "approve" })}>
+            <SmallButton tone="success" disabled={overBy > 0} onClick={() => setDialog({ kind: "decide", decision: "approve" })}>
               Approve {formatINR(b.gross_paise)}
             </SmallButton>
             <SmallButton onClick={() => setDialog({ kind: "decide", decision: "return" })}>Return for correction</SmallButton>

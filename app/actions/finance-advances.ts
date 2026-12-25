@@ -15,7 +15,7 @@ import {
   seesAll,
   type FinAccess,
 } from "@/lib/finance";
-import { loadFiles, loadHistory, loadLineNames, loadSettings, type FinFile, type HistoryRow } from "@/lib/finance-data";
+import { loadBudgetRequests, loadFiles, loadHistory, loadLineNames, loadSettings, type BudgetRequest, type FinFile, type HistoryRow } from "@/lib/finance-data";
 import {
   NO_ACCESS,
   OWNER_2FA,
@@ -296,6 +296,8 @@ export type AdvanceDetail = {
   /** The requester's other advances still open (BR-009). */
   exposure: { count: number; approved_paise: number; disbursed_paise: number; verified_paise: number; refunds_paise: number; outstanding_paise: number };
   available_paise: number | null;
+  line_budget_paise: number | null;
+  budgetRequests: BudgetRequest[];
   financeEmail: string | null;
 };
 
@@ -309,7 +311,7 @@ export async function getAdvance(id: string): Promise<AdvanceDetail | Fail> {
   const [row] = await toRows(c, [a]);
   const owner = c.access.owner_ok;
 
-  const [disb, entries, refunds, adjustments, instructions, status, settings] = await Promise.all([
+  const [disb, entries, refunds, adjustments, instructions, status, budgetRequests, settings] = await Promise.all([
     supabase.from("fin_disbursements").select("*").eq("advance_id", id).order("created_at"),
     supabase
       .from("fin_advance_entries")
@@ -320,7 +322,8 @@ export async function getAdvance(id: string): Promise<AdvanceDetail | Fail> {
     supabase.from("fin_refunds").select("*").eq("advance_id", id).order("created_at"),
     supabase.from("fin_adjustments").select("*").eq("advance_id", id).order("created_at"),
     owner ? supabase.from("fin_instructions").select("*").eq("advance_id", id).order("version_no", { ascending: false }) : Promise.resolve({ data: [] }),
-    seesAll(c.access) ? supabase.from("fin_line_status").select("available_paise").eq("line_id", a.line_id).maybeSingle() : Promise.resolve({ data: null }),
+    seesAll(c.access) ? supabase.from("fin_line_status").select("available_paise, budget_paise").eq("line_id", a.line_id).maybeSingle() : Promise.resolve({ data: null }),
+    seesAll(c.access) ? loadBudgetRequests(supabase, { targetId: id }) : Promise.resolve([] as BudgetRequest[]),
     loadSettings(supabase),
   ]);
   const entryIds = (entries.data ?? []).map((e) => e.id as string);
@@ -423,6 +426,8 @@ export async function getAdvance(id: string): Promise<AdvanceDetail | Fail> {
     history,
     exposure,
     available_paise: status.data ? num((status.data as { available_paise: number }).available_paise) : null,
+    line_budget_paise: status.data ? num((status.data as { budget_paise: number }).budget_paise) : null,
+    budgetRequests,
     financeEmail: owner ? settings?.finance_email ?? null : null,
   };
 }

@@ -1,6 +1,6 @@
 import type { DashboardData } from "@/app/actions/finance-reports";
 import { EmptyState, Money, Notice, RowLink, Section, StatusBadge, Table, Td, When } from "@/components/finance/ui";
-import { advanceRef, billRef, entryRef, instructionRef } from "@/lib/finance";
+import { advanceRef, billRef, entryRef, formatINR, instructionRef, statusLabel } from "@/lib/finance";
 
 /** Finance → Approvals: the Budget Owner's queue. */
 export function ApprovalsView({ owner }: { owner: NonNullable<DashboardData["owner"]> }) {
@@ -11,7 +11,7 @@ export function ApprovalsView({ owner }: { owner: NonNullable<DashboardData["own
       {empty && <EmptyState>Nothing waiting for you.</EmptyState>}
       {owner.advancesToApprove.length > 0 && (
         <Section title={`Cash advances to decide (${owner.advancesToApprove.length})`}>
-          <Table head={["Ref", "Requester", "Beneficiary", "Purpose", "Asked", "Status", "Submitted"]}>
+          <Table head={["Ref", "Requester", "Beneficiary", "Purpose", "Asked", "Budget", "Status", "Submitted"]}>
             {owner.advancesToApprove.map((x) => (
               <tr key={x.id}>
                 <Td>
@@ -27,6 +27,9 @@ export function ApprovalsView({ owner }: { owner: NonNullable<DashboardData["own
                   <Money paise={x.requested_paise} />
                 </Td>
                 <Td>
+                  <BudgetFlag check={owner.budgetCheck[x.id]} />
+                </Td>
+                <Td>
                   <StatusBadge set="approval" status={x.approval_status} />
                 </Td>
                 <Td>
@@ -39,7 +42,7 @@ export function ApprovalsView({ owner }: { owner: NonNullable<DashboardData["own
       )}
       {owner.billsToApprove.length > 0 && (
         <Section title={`Vendor bills to decide (${owner.billsToApprove.length})`}>
-          <Table head={["Ref", "Requester", "Vendor", "Invoice", "Gross", "Net", "Status"]}>
+          <Table head={["Ref", "Requester", "Vendor", "Invoice", "Gross", "Net", "Budget", "Status"]}>
             {owner.billsToApprove.map((x) => (
               <tr key={x.id}>
                 <Td>
@@ -56,6 +59,9 @@ export function ApprovalsView({ owner }: { owner: NonNullable<DashboardData["own
                 </Td>
                 <Td right>
                   <Money paise={x.net_paise} />
+                </Td>
+                <Td>
+                  <BudgetFlag check={owner.budgetCheck[x.id]} />
                 </Td>
                 <Td>
                   <StatusBadge set="approval" status={x.approval_status} />
@@ -159,5 +165,21 @@ export function ApprovalsView({ owner }: { owner: NonNullable<DashboardData["own
         </Section>
       )}
     </div>
+  );
+}
+
+/** Over-budget flag for a request in the queue, with the state of any ask to the Super Admin. */
+function BudgetFlag({ check }: { check: { over_paise: number; ask: string | null } | undefined }) {
+  if (!check) return null;
+  if (!check.over_paise) {
+    return <span className="whitespace-nowrap font-ui text-[12px] font-semibold text-ignite-success">✓ Within budget</span>;
+  }
+  return (
+    <span className="flex flex-col gap-0.5">
+      <span className="inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full bg-ignite-danger px-2 py-0.5 font-ui text-[11px] font-bold text-white">
+        ▲ Over by {formatINR(check.over_paise)}
+      </span>
+      {check.ask && <span className="font-ui text-[11px] text-ignite-muted">Extra budget: {statusLabel("budget_request", check.ask).toLowerCase()}</span>}
+    </span>
   );
 }

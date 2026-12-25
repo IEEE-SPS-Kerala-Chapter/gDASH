@@ -16,7 +16,7 @@ import {
   vendorRef,
   type FinAccess,
 } from "@/lib/finance";
-import { loadLines, loadSettings, type FinSettings } from "@/lib/finance-data";
+import { loadBudgetRequests, loadLines, loadSettings, type BudgetRequest, type FinSettings } from "@/lib/finance-data";
 import { REPORT_TITLES, availableReports, type ReportKey } from "@/lib/finance-report-keys";
 import { NO_ACCESS, finCaller, num, profileNames, type FinCaller, type Fail } from "@/lib/finance-server";
 import { listAdvances, type AdvanceRow } from "./finance-advances";
@@ -49,11 +49,14 @@ export type DashboardData = {
     outstandingAdvancePaise: number;
     refundDuePaise: number;
     vendorsToVerify: number;
+    /** Per advance/bill waiting for a decision: how far over its subcategory it is, and the latest ask for extra budget. */
+    budgetCheck: Record<string, { over_paise: number; ask: string | null }>;
   } | null;
   admin: {
     revisions: number;
     reallocations: number;
     accessCount: number;
+    budgetRequests: BudgetRequest[];
     recentAudit: { id: number; actor_name: string | null; action: string; target_type: string; created_at: string }[];
   } | null;
 };
@@ -100,7 +103,7 @@ export async function getDashboard(): Promise<DashboardData | Fail> {
 
   let owner: DashboardData["owner"] = null;
   if (a.owner_ok) {
-    const [adv, bills, entries, instr, vendors] = await Promise.all([
+    const [adv, bills, entries, instr, vendors, lineStatus, asks] = await Promise.all([
       listAdvances("all"),
       listBills("all"),
       supabase
@@ -110,7 +113,11 @@ export async function getDashboard(): Promise<DashboardData | Fail> {
         .order("created_at"),
       supabase.from("fin_instructions").select("id, ref_no, advance_id, bill_id, subject, generated_at").eq("status", "generated").order("generated_at"),
       supabase.from("fin_vendors").select("id", { count: "exact", head: true }).eq("status", "pending_verification"),
+      supabase.from("fin_line_status").select("line_id, available_paise"),
+      supabase.from("fin_budget_requests").select("advance_id, bill_id, status, requested_at").order("requested_at"),
     ]);
+    const avail = new Map((lineStatus.data ?? []).map((l) => [l.line_id as string, num(l.available_paise)]));
+    const lastAsk = new Map((asks.data ?? []).map((r) => [(r.advance_id ?? r.bill_id) as string, r.status as string]));
     const advances = adv.success ? adv.advances : [];
     const billRows = bills.success ? bills.bills : [];
     const open = advances.filter((x) => x.approval_status === "approved" && x.lifecycle_status !== "closed");
@@ -159,21 +166,29 @@ export async function getDashboard(): Promise<DashboardData | Fail> {
       outstandingAdvancePaise: open.reduce((s, x) => s + Math.max(x.totals.outstanding_paise, 0), 0),
       refundDuePaise: open.filter((x) => x.totals.open_entries === 0).reduce((s, x) => s + Math.max(x.totals.outstanding_paise, 0), 0),
       vendorsToVerify: vendors.count ?? 0,
+      budgetCheck: Object.fromEntries(
+        [
+          ...advances.filter((x) => ["submitted", "under_review"].includes(x.approval_status)).map((x) => [x.id, x.line_id, x.requested_paise] as const),
+          ...billRows.filter((x) => ["submitted", "under_review"].includes(x.approval_status)).map((x) => [x.id, x.line_id, x.gross_paise] as const),
+        ].map(([id, line, amount]) => [id, { over_paise: Math.max(0, amount - (avail.get(line) ?? 0)), ask: lastAsk.get(id) ?? null }]),
+      ),
     };
   }
 
   let admin: DashboardData["admin"] = null;
   if (a.super_admin) {
-    const [changes, access, audit] = await Promise.all([
+    const [changes, access, audit, pendingAsks] = await Promise.all([
       supabase.from("fin_budget_changes").select("kind"),
       supabase.from("fin_access").select("id", { count: "exact", head: true }).is("revoked_at", null),
       supabase.from("fin_audit").select("id, actor_id, action, target_type, created_at").order("id", { ascending: false }).limit(12),
+      loadBudgetRequests(supabase),
     ]);
     const names = await profileNames(supabase, (audit.data ?? []).map((r) => r.actor_id));
     admin = {
       revisions: (changes.data ?? []).filter((x) => x.kind === "revision").length,
       reallocations: (changes.data ?? []).filter((x) => x.kind === "reallocation").length,
       accessCount: access.count ?? 0,
+      budgetRequests: pendingAsks.filter((r) => r.status === "pending"),
       recentAudit: (audit.data ?? []).map((r) => ({
         id: Number(r.id),
         actor_name: r.actor_id ? names.get(r.actor_id) ?? null : null,

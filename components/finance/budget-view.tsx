@@ -7,6 +7,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { approveBudget, changeBudget, deleteBudgetLine, saveBudgetLine, setCategoryCommittee, type BudgetData, type FinLine } from "@/app/actions/finance";
 import { Field, Select, TextArea, TextInput } from "@/components/admin/ui";
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { BudgetRequestsSection } from "@/components/finance/budget-request";
 import { BudgetBar, Modal, Money, MoneyInput, Notice, Section, SmallButton, Stat, Table, Td, When } from "@/components/finance/ui";
 import { formatINR, formatINRShort, todayIst, usedPercent } from "@/lib/finance";
 
@@ -84,6 +85,10 @@ export function BudgetView({ data }: { data: BudgetData }) {
           </>
         )}
       </div>
+
+      {(sa || data.access.owner_ok) && approved && (
+        <BudgetRequestsSection requests={data.budgetRequests} lines={data.lines} categories={data.categories} isSuperAdmin={sa} />
+      )}
 
       <Section title="By category and subcategory">
         <Table head={["Subcategory", "Approved", "Current", "Actual", "Committed", "Available", "Used", ...(sa && !approved ? [""] : [])]}>

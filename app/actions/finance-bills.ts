@@ -4,7 +4,7 @@ import { z } from "zod";
 import { logAuditEvent } from "@/lib/audit-log";
 import { revalidateDashboard } from "@/lib/revalidate-dashboard";
 import { BILL_PAYMENT_MODES, billRef, formatINR, seesAll, type FinAccess } from "@/lib/finance";
-import { loadFiles, loadHistory, loadLineNames, loadSettings, loadVendorNames, type FinFile, type HistoryRow } from "@/lib/finance-data";
+import { loadBudgetRequests, loadFiles, loadHistory, loadLineNames, loadSettings, type BudgetRequest, loadVendorNames, type FinFile, type HistoryRow } from "@/lib/finance-data";
 import {
   NO_ACCESS,
   OWNER_2FA,
@@ -173,6 +173,8 @@ export type BillDetail = {
   files: FinFile[];
   history: HistoryRow[];
   available_paise: number | null;
+  line_budget_paise: number | null;
+  budgetRequests: BudgetRequest[];
   financeEmail: string | null;
   homeState: string;
 };
@@ -186,12 +188,13 @@ export async function getBill(id: string): Promise<BillDetail | Fail> {
   if (!b) return { success: false, error: "That bill doesn't exist, or you can't see it." };
   const [row] = await toBillRows(c, [b]);
   const owner = c.access.owner_ok;
-  const [payments, adjustments, instructions, vendor, status, settings] = await Promise.all([
+  const [payments, adjustments, instructions, vendor, status, budgetRequests, settings] = await Promise.all([
     supabase.from("fin_bill_payments").select("*").eq("bill_id", id).order("created_at"),
     supabase.from("fin_adjustments").select("*").eq("bill_id", id).order("created_at"),
     owner ? supabase.from("fin_instructions").select("*").eq("bill_id", id).order("version_no", { ascending: false }) : Promise.resolve({ data: [] }),
     seesAll(c.access) ? supabase.from("fin_vendors").select("*").eq("id", b.vendor_id).maybeSingle() : loadVendorNames(supabase),
-    seesAll(c.access) ? supabase.from("fin_line_status").select("available_paise").eq("line_id", b.line_id).maybeSingle() : Promise.resolve({ data: null }),
+    seesAll(c.access) ? supabase.from("fin_line_status").select("available_paise, budget_paise").eq("line_id", b.line_id).maybeSingle() : Promise.resolve({ data: null }),
+    seesAll(c.access) ? loadBudgetRequests(supabase, { targetId: id }) : Promise.resolve([] as BudgetRequest[]),
     loadSettings(supabase),
   ]);
   let vendorRow: Record<string, unknown> | null = null;
@@ -239,6 +242,8 @@ export async function getBill(id: string): Promise<BillDetail | Fail> {
     files: billFiles.get(id) ?? [],
     history,
     available_paise: status.data ? num((status.data as { available_paise: number }).available_paise) : null,
+    line_budget_paise: status.data ? num((status.data as { budget_paise: number }).budget_paise) : null,
+    budgetRequests,
     financeEmail: owner ? settings?.finance_email ?? null : null,
     homeState: settings?.home_state ?? "Kerala",
   };

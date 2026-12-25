@@ -114,6 +114,13 @@ export const INSTRUCTION_STATUS: Record<string, StatusMeta> = {
   invalidated: { label: "Invalidated", variant: "danger" },
 };
 
+export const BUDGET_REQUEST_STATUS: Record<string, StatusMeta> = {
+  pending: { label: "Waiting for Super Admin", variant: "warn" },
+  approved: { label: "Budget added", variant: "success" },
+  rejected: { label: "Refused", variant: "danger" },
+  withdrawn: { label: "Withdrawn", variant: "neutral" },
+};
+
 export const STATUS_SETS = {
   approval: APPROVAL_STATUS,
   payment: PAYMENT_STATUS,
@@ -121,6 +128,7 @@ export const STATUS_SETS = {
   entry: ENTRY_STATUS,
   vendor: VENDOR_STATUS,
   instruction: INSTRUCTION_STATUS,
+  budget_request: BUDGET_REQUEST_STATUS,
 } as const;
 export type StatusSet = keyof typeof STATUS_SETS;
 
@@ -217,6 +225,7 @@ export const advanceRef = (n: number | string) => `CA-${pad(n, 4)}`;
 export const entryRef = (n: number | string) => `CA-EXP-${pad(n, 4)}`;
 /** "DB-0003" direct bill request */
 export const billRef = (n: number | string) => `DB-${pad(n, 4)}`;
+export const budgetRequestRef = (n: number | string) => `BR-${pad(n, 4)}`;
 /** "VEN-004" */
 export const vendorRef = (n: number | string) => `VEN-${pad(n, 3)}`;
 export const disbursementRef = (n: number | string) => `DSB-${pad(n, 4)}`;
@@ -343,7 +352,9 @@ export const FIN_RESULT_MESSAGES: Record<string, string> = {
   submissions_closed: "New requests are closed right now. Ask the Super Admin.",
   budget_not_approved: "The budget isn't approved yet, so requests can't be submitted.",
   no_owner: "No Budget Owner is assigned yet. Ask the Super Admin.",
-  insufficient: "There isn't enough left in that budget subcategory.",
+  insufficient: "There isn't enough available in that budget subcategory. Ask the Super Admin for extra budget first.",
+  already_asked: "Extra budget has already been asked for on this request. Wait for the Super Admin, or withdraw that ask first.",
+  need_sources: "Say where the extra budget comes from: an increase, other subcategories, or both.",
   bad_decision: "Choose an action.",
   need_note: "Write a short note saying why.",
   bad_note: "The note is too long.",
@@ -406,7 +417,9 @@ export function formatDateTime(value: string | null | undefined): string {
     hour: "numeric",
     minute: "2-digit",
     timeZone: "Asia/Kolkata",
-  });
+  })
+    // Server (Node) and browsers disagree on "pm"/"PM"; one form avoids a hydration mismatch.
+    .replace(/\b(am|pm)\b/gi, (m) => m.toLowerCase());
 }
 
 /** Today in IST, YYYY-MM-DD. */
@@ -470,6 +483,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   budget_approved: "Budget approved",
   budget_revision: "Budget revised",
   budget_reallocation: "Budget reallocated",
+  budget_requested: "Extra budget asked from Super Admin",
+  budget_request_approved: "Extra budget added by Super Admin",
+  budget_request_rejected: "Extra budget refused by Super Admin",
+  budget_request_withdrawn: "Ask for extra budget withdrawn",
   access_granted: "Finance access given",
   access_revoked: "Finance access removed",
 };
